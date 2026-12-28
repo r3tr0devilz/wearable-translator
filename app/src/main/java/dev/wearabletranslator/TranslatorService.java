@@ -362,15 +362,28 @@ public final class TranslatorService extends Service {
     private void changed() {
         if (Hub.phones == Hub.Phones.JOINING) return;
         boolean listening = Hub.state == Hub.State.LISTENING || Hub.state == Hub.State.CONNECTING;
+        if (room != null) room.rename(myName());
+        if (session != null && session.config.equals(wantedConfig())) return;  // only the name changed
         if (room != null && session != null) newSession();
         if (listening) listen();
         else if (room == null) stop();
     }
 
+    private Config wantedConfig() {
+        Config config = new Store(this).config();
+        return room != null && config.sonioxKey().isEmpty() ? config.borrowing() : config;
+    }
+
+    /** Your name from Settings, or else the phone's name. */
+    private String myName() {
+        String name = new Store(this).name();
+        return name.isEmpty() ? new Bluetooth(this).name() : name;
+    }
+
     private void newSession() {
         if (session != null) session.close();
-        Config config = new Store(this).config();
-        session = new Session(config.sonioxKey().isEmpty() ? config.borrowing() : config);
+        Config config = wantedConfig();
+        session = new Session(config);
         session.showLive();
         Hub.send(Hub.put(Hub.put(Hub.event("pair"), "me", config.me()), "others", config.others()));
     }
@@ -386,7 +399,7 @@ public final class TranslatorService extends Service {
             if (problem != null) throw new java.io.IOException(problem);
             Bluetooth bluetooth = new Bluetooth(this);
             Phones events = new Phones(null);
-            Room hosted = Room.host(bluetooth.name(), config.me(), config.others(), events);
+            Room hosted = Room.host(myName(), config.me(), config.others(), events);
             door = bluetooth.host(phone -> {
                 try {
                     hosted.add(phone);
@@ -423,7 +436,7 @@ public final class TranslatorService extends Service {
                 Hub.MAIN.post(() -> {
                     try {
                         if (events.closed) link.close();
-                        else room = Room.join(bluetooth.name(), link, events);
+                        else room = Room.join(myName(), link, events);
                     } catch (java.io.IOException e) {
                         events.run(() -> notJoined(address, e));
                     }

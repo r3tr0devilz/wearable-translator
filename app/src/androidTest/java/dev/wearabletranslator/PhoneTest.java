@@ -112,7 +112,10 @@ public class PhoneTest {
         assertFalse(saved.isEmpty() || saved.contains("secret"));
         store.save(new JSONObject().put("others", "de"));
         assertEquals("de", store.config().others());
-        store.save(new JSONObject().put("others", "lt"));
+        store.save(new JSONObject().put("others", "lt").put("name", " Ona "));
+        assertEquals("Ona", new Store(context).name());
+        store.save(new JSONObject().put("name", ""));
+        assertEquals("", store.name());
     }
 
     @Test public void recordsAndPlays() throws Exception {

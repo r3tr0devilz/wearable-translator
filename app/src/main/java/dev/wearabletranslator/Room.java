@@ -50,7 +50,7 @@ final class Room implements Closeable {
     }
 
     private final boolean host;
-    private final String name;
+    private volatile String name;
     private final String myLanguage;
     private final String otherLanguage;
     private final Events events;
@@ -87,11 +87,40 @@ final class Room implements Closeable {
     private void start(Link link) throws IOException {
         Peer peer = new Peer(link);
         peers.add(peer);
-        JSONObject hello = message("hello");
-        put(hello, "name", name);
-        if (host) put(hello, "languages", new JSONArray().put(myLanguage).put(otherLanguage));
-        peer.send(hello);
+        peer.send(hello());
         peer.reader.start();
+    }
+
+    private JSONObject hello() {
+        JSONObject hello = put(message("hello"), "name", name);
+        return host ? put(hello, "languages", new JSONArray().put(myLanguage).put(otherLanguage)) : hello;
+    }
+
+    /** Takes effect on the other phones too. A guest tells the host, which tells everyone. */
+    void rename(String wanted) {
+        if (wanted.equals(name)) return;
+        if (host) {
+            synchronized (this) {
+                name = unused(wanted, null);
+            }
+            tellPeople();
+        } else {
+            name = wanted;
+            for (Peer peer : peers) peer.send(hello());
+        }
+    }
+
+    /** Two people called the same become "Ona" and "Ona 2". Only the host decides this. */
+    private String unused(String wanted, Peer owner) {
+        String base = cut(wanted.isBlank() ? "Phone" : wanted.trim(), 40), free = base;
+        for (int n = 2; taken(free, owner); n++) free = base + " " + n;
+        return free;
+    }
+
+    private boolean taken(String wanted, Peer owner) {
+        if (owner != null && wanted.equals(name)) return true;
+        for (Peer peer : peers) if (peer != owner && wanted.equals(peer.name)) return true;
+        return false;
     }
 
     void say(Heard heard) {
@@ -224,10 +253,13 @@ final class Room implements Closeable {
         private void receive(JSONObject message) {
             String type = message.optString("type");
             if (type.equals("hello")) {
-                name = cut(message.optString("name", "Phone"), 40);
                 if (host) {
+                    synchronized (Room.this) {
+                        name = unused(message.optString("name"), this);
+                    }
                     tellPeople();
                 } else {
+                    name = cut(message.optString("name"), 40);
                     JSONArray languages = message.optJSONArray("languages");
                     if (languages == null || languages.length() != 2) throw new IllegalArgumentException("languages");
                     events.onWelcome(languages.optString(0), languages.optString(1));
@@ -238,7 +270,7 @@ final class Room implements Closeable {
             switch (type) {
                 case "say", "live" -> {
                     // The host knows who sent it. A guest has to trust the host.
-                    String from = host ? name : cut(message.optString("from"), 40);
+                    String from = host ? name : cut(message.optString("from"), 50);
                     Heard heard = new Heard(message.optString("language"), cut(message.optString("text"), 4000),
                             cut(message.optString("translation"), 4000));
                     if (host) {
@@ -253,7 +285,7 @@ final class Room implements Closeable {
                     List<String> names = new ArrayList<>();
                     JSONArray all = message.optJSONArray("names");
                     for (int i = 0; all != null && i < Math.min(all.length(), MAX_GUESTS); i++) {
-                        names.add(cut(all.optString(i), 40));
+                        names.add(cut(all.optString(i), 50));
                     }
                     events.onPeople(names);
                 }

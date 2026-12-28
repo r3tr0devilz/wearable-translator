@@ -41,7 +41,9 @@ person's language, and translations go to the earphones instead of the loudspeak
 1. Pair the phones with each other once, in Android's Bluetooth settings.
 2. In the app, tap **Several phones** on every phone.
 3. On one phone, tap **Wait for the others**. On the others, tap that phone's name.
-4. Everyone taps the big button to speak. Muted phones still hear the others.
+4. To see who said what, everyone can enter **Your name** in Settings. Otherwise the phone's name is
+   shown.
+5. Everyone taps the big button to speak. Muted phones still hear the others.
 
 Up to five phones can join, and everyone speaks one of the first phone's two languages. Each phone
 needs internet. A phone without a Soniox key can use the first phone's account if that phone turns

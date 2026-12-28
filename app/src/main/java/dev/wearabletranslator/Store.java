@@ -45,7 +45,13 @@ final class Store {
         }
         if (changes.has("speakerForMe")) edit.putBoolean("speakerForMe", changes.optBoolean("speakerForMe"));
         if (changes.has("lendKey")) edit.putBoolean("lendKey", changes.optBoolean("lendKey"));
+        if (changes.has("name")) edit.putString("name", changes.optString("name").trim());
         edit.apply();
+    }
+
+    /** What the other phones call you. May be empty. */
+    String name() {
+        return prefs.getString("name", "");
     }
 
     /** Whether phones without a key may use this phone's Soniox account. */

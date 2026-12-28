@@ -65,6 +65,7 @@ body:not(.many) #phones,.many.chatting #phones,.many #them,.many #you,.many:not(
 #mic::before{content:"";position:absolute;inset:-9px;border-radius:50%;background:var(--ink);opacity:.2;transform:scale(calc(1 + var(--level,0)*.55));z-index:-1}
 #mic svg{width:42px;height:42px}
 .round{width:56px;height:56px;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center}
+#chat .by{font-size:14px;font-weight:700;margin:0 0 4px;opacity:.8}
 #chat{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;position:relative}
 #chat ol{list-style:none;margin:0 auto;max-width:760px;padding:calc(18px + var(--top)) calc(16px + var(--side)) 90px;display:flex;flex-direction:column;gap:10px;min-height:100%;justify-content:flex-end}
 li{max-width:86%;padding:12px 17px 13px;border-radius:24px 24px 24px 5px;background:var(--them-old);align-self:flex-start;overflow-wrap:anywhere}
@@ -143,6 +144,8 @@ input:not([type=checkbox],[type=radio]),select{width:100%;min-height:52px;border
 <div class="top"><h1 id="settings-title">Settings</h1><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <div class="body">
 <div id="native">
+<h2>Your name</h2>
+<label class="field">Others see it when you speak<input id="name" maxlength="30" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Your phone's name"></label>
 <h2>Keys</h2>
 <p>Encrypted on this phone. Soniox is needed to listen and speak. Usage is billed to your own account.</p>
 <div id="keys"></div>
@@ -235,6 +238,7 @@ function paintChat() {
     const li = element('li', l.mine ? 'mine' : '');
     const [big, bigLang, small, smallLang] = l.source === set.me || !l.translation
       ? [l.original, l.source, l.translation, l.target] : [l.translation, l.target, l.original, l.source];
+    if (l.mine ? joined() : l.from) li.append(element('p', 'by', l.mine ? 'You' : l.from));
     li.append(element('p', 'big', big, bigLang));
     if (small) li.append(element('p', 'small', small, smallLang));
     if (NOTES[l.status] || l.status === 'speaking') li.append(element('p', 'note', NOTES[l.status] || 'Speaking now'));
@@ -284,6 +288,8 @@ function paintConnect() {
   add(element('p', '', 'Each phone listens only for its own person, so voices mix less.'));
   if (paired && !paired.allowed) { add(element('p', '', 'Android calls the needed permission "Nearby devices".'), button('solid', 'Allow Bluetooth', () => tell('paired'))); return; }
   if (paired && !paired.on) { add(button('solid', 'Turn on Bluetooth', () => tell('bluetooth'))); return; }
+  const called = set.name || paired && paired.name;
+  if (called) add(element('p', '', `Others see you as "${called}".`), button('outline', set.name ? 'Change your name' : 'Add your name', () => { openSettings(); $('name').focus(); }));
   add(element('h2', '', 'On one phone'), button('solid', 'Wait for the others', () => tell('host')), lendBox());
   add(element('h2', '', 'On the other phones'));
   const phones = paired ? paired.phones : [];
@@ -446,6 +452,7 @@ function paintSettings() {
     $(id).replaceChildren(...voices.map(v => { const o = element('option', '', v); o.value = v; o.selected = v === set[id]; return o; }));
   }
   $('speakerForMe').checked = set.speakerForMe; $('lendKey').checked = !!set.lendKey;
+  if (document.activeElement !== $('name')) $('name').value = set.name || '';
   const text = {'soniox+claude': ' The text also goes to Anthropic.', 'soniox+openai': ' The text also goes to OpenAI.'}[set.service] || '';
   $('privacy').textContent = 'While listening, sound around you is sent to Soniox.' + text + ' The app keeps the conversation only until it closes. Tell people you are using it.';
   $('sizes').replaceChildren(...SIZES.map(([name], i) => {
@@ -456,6 +463,8 @@ function paintSettings() {
 const openSettings = () => { paintSettings(); if (!$('settings').open) $('settings').showModal(); };
 $('open-settings').onclick = openSettings;
 for (const id of ['myVoice', 'theirVoice']) $(id).onchange = e => { set[id] = e.target.value; tell('save', {[id]: set[id]}); };
+$('name').onchange = e => { set.name = e.target.value.trim(); tell('save', {name: set.name}); };
+$('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
 $('speakerForMe').onchange = e => { set.speakerForMe = e.target.checked; tell('save', {speakerForMe: set.speakerForMe}); };
 $('lendKey').onchange = e => { set.lendKey = e.target.checked; tell('save', {lendKey: set.lendKey}); };
 $('clear').onclick = () => { stopSample(); lines.clear(); tell('clear'); $('settings').close(); paint(); };

@@ -301,8 +301,21 @@ public class CoreTest {
 
             one.room.askForKeys();
             one.expect("keys LS60");
+
+            // Names can change, and two people never share one.
+            one.room.rename("Ona");
+            host.expect("people [Ona, Two]");
+            two.expect("people [Host, Ona]");
+            two.room.rename("Ona");
+            host.expect("people [Ona, Ona 2]");
+            one.expect("people [Host, Ona 2]");
+            host.room.rename("Jano");
+            one.expect("people [Jano, Ona 2]");
+            two.conversation.handle(new Heard("sk", "Ahoj", "Labas"));
+            one.expect("said Ona 2");
+
             two.room.close();
-            host.expect("people [One]");
+            host.expect("people [Ona]");
             host.room.close();
             one.expect("lost");
         }

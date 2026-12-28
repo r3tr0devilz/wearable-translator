@@ -162,6 +162,7 @@ public final class MainActivity extends Activity {
         Hub.put(event, "theirVoice", config.theirVoice());
         Hub.put(event, "speakerForMe", config.speakerForMe());
         Hub.put(event, "lendKey", store.lendKey());
+        Hub.put(event, "name", store.name());
         JSONObject keys = new JSONObject();
         Hub.put(keys, "soniox", !config.sonioxKey().isEmpty());
         Hub.put(keys, "claude", !config.claudeKey().isEmpty());
