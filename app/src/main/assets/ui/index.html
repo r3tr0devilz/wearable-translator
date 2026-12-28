@@ -9,7 +9,7 @@
 @font-face{font-family:Onest;src:url(onest-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
 @font-face{font-family:Onest;src:url(onest-latin-ext-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+100-24F,U+1E00-1EFF}
 @font-face{font-family:Onest;src:url(onest-cyrillic-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+400-45F,U+490-491}
-:root{color-scheme:light;--bg:#fff;--ink:#17151c;--soft:#5d5967;--line:#dcd9e2;--them:#ffc62e;--on-them:#17151c;--you:#2239c4;--on-you:#fff;--them-old:#fff0c2;--you-old:#e0e5ff;--size:1}
+:root{color-scheme:light;--bg:#fff;--ink:#17151c;--soft:#5d5967;--line:#dcd9e2;--them:#ffc62e;--on-them:#17151c;--you:#2239c4;--on-you:#fff;--them-old:#fff0c2;--you-old:#e0e5ff;--size:1;--top:0px;--bottom:0px;--side:0px}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#151318;--ink:#f7f4ee;--soft:#b9b3c2;--line:#403c47;--them:#efb223;--you:#2034a8;--them-old:#40371d;--you-old:#272f5e}}
 :root[data-theme=dark]{color-scheme:dark;--bg:#151318;--ink:#f7f4ee;--soft:#b9b3c2;--line:#403c47;--them:#efb223;--you:#2034a8;--them-old:#40371d;--you-old:#272f5e}
 *{box-sizing:border-box;min-width:0}
@@ -21,10 +21,10 @@ button{background:none;border:0;cursor:pointer;min-height:48px;touch-action:mani
 :focus-visible{outline:3px solid currentColor;outline-offset:3px}
 svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #wave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.half{flex:1 1 0;min-height:0;position:relative;display:flex;flex-direction:column;padding:12px 24px}
-#them{color:var(--on-them);padding-bottom:64px;transition:transform .35s ease}
-#you{color:var(--on-you);padding-top:58px}
-.flip #them{transform:rotate(180deg);padding:78px 24px 12px}
+.half{flex:none;height:50%;position:relative;display:flex;flex-direction:column;padding-inline:calc(24px + var(--side))}
+#them{color:var(--on-them);padding-block:calc(12px + var(--top)) 64px;transition:transform .35s ease}
+#you{color:var(--on-you);padding-block:58px calc(12px + var(--bottom))}
+.flip #them{transform:rotate(180deg);padding-block:78px calc(12px + var(--top))}
 .half header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .lang{display:flex;align-items:center;gap:6px;font-weight:600;font-size:17px;padding:0 14px;margin-left:-14px;border-radius:24px}
 .lang span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#flip{margin:0;border:2px solid #fff8;font-size:15px;flex:none}
@@ -45,7 +45,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #mic svg{width:42px;height:42px}
 .round{width:56px;height:56px;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center}
 #chat{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;position:relative}
-#chat ol{list-style:none;margin:0 auto;max-width:760px;padding:18px 16px 90px;display:flex;flex-direction:column;gap:10px;min-height:100%;justify-content:flex-end}
+#chat ol{list-style:none;margin:0 auto;max-width:760px;padding:calc(18px + var(--top)) calc(16px + var(--side)) 90px;display:flex;flex-direction:column;gap:10px;min-height:100%;justify-content:flex-end}
 li{max-width:86%;padding:12px 17px 13px;border-radius:24px 24px 24px 5px;background:var(--them-old);align-self:flex-start;overflow-wrap:anywhere}
 li.mine{align-self:flex-end;background:var(--you-old);border-radius:24px 24px 5px 24px}
 li p{margin:0}
@@ -57,7 +57,7 @@ li.mine:last-child{background:var(--you);color:var(--on-you)}
 li:last-child .big{font-size:calc(30px*var(--size));line-height:1.15;font-weight:700;text-wrap:pretty}
 li:last-child .small{font-size:calc(17px*var(--size));margin-top:8px}
 #none{margin:auto;text-align:center;color:var(--soft);font-size:18px;max-width:24ch;padding:20px;position:absolute;inset:0;height:max-content}
-#dock{position:relative;height:104px;color:var(--on-you);display:grid;place-items:end center;padding:0 20px 12px;text-align:center;font-weight:600;font-size:15px;line-height:1.3}
+#dock{position:relative;height:calc(104px + var(--bottom));flex:none;color:var(--on-you);display:grid;place-items:end center;padding:0 20px calc(12px + var(--bottom));text-align:center;font-weight:600;font-size:15px;line-height:1.3}
 .chatting #you,.chatting #them{display:none}
 body:not(.chatting) #chat,body:not(.chatting) #dock{display:none}
 dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-height:90%;border-radius:28px 28px 0 0;background:var(--bg);color:var(--ink);overflow:hidden}
@@ -66,7 +66,7 @@ dialog[open]{display:flex;flex-direction:column;animation:up .24s ease-out}
 dialog::backdrop{background:#0008}
 .top{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 6px 24px}
 h1{font-size:26px;letter-spacing:-.03em;line-height:1.1;margin:0}
-.body{overflow-y:auto;padding:4px 24px 28px}
+.body{overflow-y:auto;padding:4px 24px calc(28px + var(--bottom))}
 h2{font-size:18px;margin:26px 0 6px;letter-spacing:-.01em}
 .body p{margin:4px 0;color:var(--soft);font-size:15px}
 .body a{color:inherit;font-weight:600}
@@ -84,7 +84,8 @@ input:not([type=checkbox],[type=radio]),select{width:100%;min-height:52px;border
 #list button{width:100%;min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start;border-radius:16px;padding:6px 16px;font-size:20px;font-weight:650}
 #list small{font-size:15px;font-weight:450;opacity:.75}
 .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
-@media(max-height:560px){#mic{width:80px;height:80px}.half{padding-block:4px}#them{padding-bottom:46px}#you{padding-top:44px}.say .name{font-size:44px}}
+@media(max-height:560px){#mic{width:80px;height:80px}#them{padding-block:calc(4px + var(--top)) 46px}#you{padding-block:44px calc(4px + var(--bottom))}.flip #them{padding-block:52px calc(4px + var(--top))}.say .name{font-size:44px}}
+@media(max-height:620px){.say p{font-size:calc(var(--fit,44px)*.7*var(--size))}#you footer{font-size:14px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -238,6 +239,7 @@ function paint() {
   }[state]);
   document.querySelectorAll('.status').forEach(e => { if (e.textContent !== status) e.textContent = status; });
   paintTalk();
+  paintBars();
   wake();
 }
 
@@ -268,6 +270,8 @@ function draw(time) {
   pen.globalAlpha = .28; curve(1.6, 1.7); pen.globalAlpha = .45; curve(3.1, 1.3); pen.globalAlpha = 1; curve(0, 1);
   if (active || shownLevel > .01) wake();
 }
+// Tells the phone which colour the clock and battery icons need on top of this page.
+const paintBars = () => tell('bars', {dark: view !== 'chat' || !matchMedia('(prefers-color-scheme:dark)').matches});
 const wake = () => { if (!frame) frame = requestAnimationFrame(draw); };
 addEventListener('resize', wake);
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', wake);
@@ -375,6 +379,10 @@ window.receive = m => {
   if (m.type === 'hello' || m.type === 'settings') { const {type, lines: l, live: v, earphones: e, ...rest} = m; set = {...set, ...rest}; if (type === 'hello') { earphones = e; live = v; lines = new Map(l.map(x => [x.id, x])); } }
   else if (m.type === 'state') { if (playing && m.state !== 'off' && m.state !== 'muted') stopSample(); state = m.state; notice = m.notice; if (state !== 'listening') level = 0; }
   else if (m.type === 'earphones') earphones = m.on;
+  else if (m.type === 'insets') {   // the parts of the screen under the status and navigation bars
+    for (const [name, value] of [['top', m.top], ['bottom', m.bottom], ['side', m.side]]) document.documentElement.style.setProperty('--' + name, value + 'px');
+    return wake();
+  }
   else if (m.type === 'level') { level = m.level; return; }
   else if (m.type === 'live') { live = m.live; return paintTalk(); }
   else if (m.type === 'line') { lines.set(m.line.id, m.line); return paintTalk(); }

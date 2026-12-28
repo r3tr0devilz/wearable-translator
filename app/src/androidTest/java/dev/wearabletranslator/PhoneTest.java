@@ -68,6 +68,15 @@ public class PhoneTest {
         waitForPage("document.getElementById('say-others').innerText", "Laba diena");
     }
 
+    @Test public void theHalvesAreEqual() throws Exception {
+        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        waitForPage("getComputedStyle(document.documentElement).getPropertyValue('--top') !== '0px'", "true");
+        String halves = "[...document.querySelectorAll('.half')].map(h => Math.round(h.getBoundingClientRect().height))";
+        assertEquals("true", page("(h => Math.abs(h[0] - h[1]) <= 1 && Math.abs(h[0] + h[1] - innerHeight) <= 1)(" + halves + ")"));
+        double page = Double.parseDouble(page("innerHeight * devicePixelRatio"));
+        assertEquals("the page fills the screen", activity.getWindow().getDecorView().getHeight(), page, 4);
+    }
+
     @Test public void theServiceExplainsAMissingKey() throws Exception {
         waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
         context.startForegroundService(TranslatorService.intent(context, TranslatorService.LISTEN));

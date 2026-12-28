@@ -5,7 +5,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.res.Configuration;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
@@ -38,6 +38,7 @@ public final class MainActivity extends Activity {
     private WebView web;
     private Store store;
     private AudioManager audio;
+    private JSONObject pageInsets;
 
     private final AudioDeviceCallback devices = new AudioDeviceCallback() {
         @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added) { sendEarphones(); }
@@ -74,23 +75,39 @@ public final class MainActivity extends Activity {
         audio.registerAudioDeviceCallback(devices, Hub.MAIN);
     }
 
+    /**
+     * The page fills the whole screen, so its two halves are equal, and keeps its text clear of
+     * the system bars itself. Only the keyboard makes the page smaller.
+     */
     @android.annotation.TargetApi(30)
     private void edgeToEdge(View frame) {
         getWindow().setDecorFitsSystemWindows(false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarContrastEnforced(false);
         frame.setOnApplyWindowInsetsListener((view, insets) -> {
-            Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
-                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            int keyboard = insets.getInsets(WindowInsets.Type.ime()).bottom;
+            view.setPadding(0, 0, 0, keyboard);
+            float density = getResources().getDisplayMetrics().density;
+            pageInsets = Hub.event("insets");
+            Hub.put(pageInsets, "top", Math.round(bars.top / density));
+            Hub.put(pageInsets, "bottom", keyboard > 0 ? 0 : Math.round(bars.bottom / density));
+            Hub.put(pageInsets, "side", Math.round(Math.max(bars.left, bars.right) / density));
+            toPage(pageInsets);
             return WindowInsets.CONSUMED;
         });
-        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        int dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        frame.post(() -> {
-            WindowInsetsController bars = getWindow().getInsetsController();
-            if (bars != null) bars.setSystemBarsAppearance(night ? 0 : dark, dark);
-        });
+    }
+
+    /** The bottom of the page is always blue, so only the icons at the top ever change. */
+    private void barIcons(boolean dark) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        WindowInsetsController bars = getWindow().getInsetsController();
+        int top = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+        if (bars != null) {
+            bars.setSystemBarsAppearance(dark ? top : 0,
+                    top | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+        }
     }
 
     @Override protected void onDestroy() {
@@ -175,9 +192,11 @@ public final class MainActivity extends Activity {
     private void onMessage(String type, JSONObject message) {
         switch (type) {
             case "ready" -> {
+                if (pageInsets != null) toPage(pageInsets);
                 sendSettings("hello");
                 Hub.send(Hub.stateEvent());
             }
+            case "bars" -> barIcons(message.optBoolean("dark"));
             case "listen" -> listen();
             case "mute" -> startService(TranslatorService.intent(this, TranslatorService.MUTE));
             case "stop" -> startService(TranslatorService.intent(this, TranslatorService.STOP));
