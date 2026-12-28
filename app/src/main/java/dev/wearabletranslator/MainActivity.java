@@ -200,6 +200,7 @@ public final class MainActivity extends Activity {
             keyResult(name, "This phone could not store the key safely");
             return;
         }
+        if (Hub.state == Hub.State.OFF) Hub.state(Hub.State.OFF, "");  // it may have asked for this key
         sendSettings("settings");
         if (value.isEmpty() || !name.equals("soniox")) {
             keyResult(name, "");

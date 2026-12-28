@@ -29,6 +29,10 @@ public class PhoneTest {
 
     @Before public void open() throws Exception {
         for (String key : Store.KEYS) new Store(context).saveKey(key, "");
+        device.runOnMainSync(() -> {
+            Hub.state(Hub.State.OFF, "");
+            Hub.clear();
+        });
         activity = device.startActivitySync(new Intent(context, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
@@ -68,6 +72,8 @@ public class PhoneTest {
         waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
         context.startForegroundService(TranslatorService.intent(context, TranslatorService.LISTEN));
         waitForPage("document.querySelector('#you .status').innerText", "Add your Soniox key");
+        page("Android.send('key', JSON.stringify({name: 'claude', value: 'x'}))");
+        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
     }
 
     @Test public void keysAreEncrypted() throws Exception {
