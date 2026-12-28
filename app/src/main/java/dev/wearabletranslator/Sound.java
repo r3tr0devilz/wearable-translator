@@ -167,7 +167,7 @@ final class Sound {
             finish(track, frames, cancelled);
         } finally {
             track.release();
-            if (speakerBusy) openAgainAt = SystemClock.elapsedRealtime() + ECHO_TAIL_MS;
+            if (speakerBusy) openAgainAt = SystemClock.elapsedRealtime() + (cancelled.getAsBoolean() ? 100 : ECHO_TAIL_MS);
             speakerBusy = false;
         }
     }
@@ -184,6 +184,11 @@ final class Sound {
         if (cancelled.getAsBoolean()) {
             track.setVolume(0);
         }
+    }
+
+    /** True while the loudspeaker talks, when the microphone hears nothing else. */
+    boolean speakerBusy() {
+        return speakerBusy;
     }
 
     boolean hasEarphones() {

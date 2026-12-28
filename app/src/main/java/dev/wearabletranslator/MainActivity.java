@@ -203,7 +203,18 @@ public final class MainActivity extends Activity {
                 Hub.send(Hub.stateEvent());
             }
             case "bars" -> barIcons(message.optBoolean("dark"));
-            case "listen" -> startWithMic(TranslatorService.intent(this, TranslatorService.LISTEN));
+            case "listen" -> startWithMic(TranslatorService.intent(this, TranslatorService.LISTEN)
+                    .putExtra(TranslatorService.HOLD, message.optBoolean("hold")));
+            case "release" -> {
+                // The button was let go to answer Android's question about the microphone.
+                if (afterPermission != null && TranslatorService.LISTEN.equals(afterPermission.getAction())) {
+                    afterPermission = null;
+                } else {
+                    startService(TranslatorService.intent(this, TranslatorService.RELEASE));
+                }
+            }
+            case "lock" -> startService(TranslatorService.intent(this, TranslatorService.LOCK));
+            case "buzz" -> web.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
             case "host" -> startWithMic(TranslatorService.intent(this, TranslatorService.HOST));
             case "join" -> startWithMic(TranslatorService.intent(this, TranslatorService.JOIN)
                     .putExtra("address", message.optString("address")));

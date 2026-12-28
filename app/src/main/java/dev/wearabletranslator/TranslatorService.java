@@ -14,6 +14,7 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import java.io.Closeable;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,12 @@ import org.json.JSONObject;
 public final class TranslatorService extends Service {
     static final String LISTEN = "listen";
     static final String MUTE = "mute";
+    /** The button was let go: closes the microphone, but still translates what was said. */
+    static final String RELEASE = "release";
+    /** Swiped up while holding: the microphone stays on. */
+    static final String LOCK = "lock";
+    /** Extra for LISTEN: only until the button is let go. */
+    static final String HOLD = "hold";
     static final String STOP = "stop";
     static final String CHANGED = "changed";
     static final String HOST = "host";
@@ -39,15 +46,14 @@ public final class TranslatorService extends Service {
     private static final int NOTIFICATION = 1;
 
     /**
-     * One conversation with fixed settings. On one phone, muting ends it. With several phones it
-     * goes on while muted, because you still want to hear the others.
+     * One conversation with fixed settings. It goes on after the button is let go, to translate the
+     * last words, and with several phones also while muted, to hear the others.
      */
-    private final class Session implements Listener.Events {
+    private final class Session {
         final Config config;
         final Conversation conversation;
-        private Listener listener;
-        private Sound.Mic mic;
-        private int turn;
+        private final List<Ear> ears = new ArrayList<>();
+        private Ear ear;  // the latest one
         private List<Heard> mine = List.of();
         private final Map<String, Heard> theirs = new LinkedHashMap<>();
         private long lastSent;
@@ -61,27 +67,89 @@ public final class TranslatorService extends Service {
                     SystemClock::elapsedRealtime, shared == null ? null : shared::say);
         }
 
+        /** One stretch of listening. Its last words may still arrive after the microphone closed. */
+        private final class Ear implements Listener.Events {
+            private boolean finishing;
+            private final Listener listener = new Listener(config, () -> listenKey(config), Listener.URL, this);
+            private final Sound.Mic mic = sound.new Mic(listener::push,
+                    level -> post(() -> { if (!finishing) onLevel(level); }), message -> post(() -> failed(message)));
+
+            private void post(Runnable action) {
+                ifCurrent(() -> {
+                    if (ears.contains(this)) action.run();
+                });
+            }
+
+            void start() {
+                listener.start();
+                mic.start();
+            }
+
+            /** People let go a little too early, so it listens a moment longer. */
+            void finishSoon() {
+                finishing = true;
+                Hub.MAIN.postDelayed(this::finish, 250);
+            }
+
+            void finish() {
+                mic.close();
+                listener.finish();
+            }
+
+            void stop() {
+                mic.close();
+                listener.stop();
+            }
+
+            private void failed(String message) {
+                if (finishing) Session.this.notice(message);
+                else mute(message);
+            }
+
+            @Override public void onHeard(Heard heard) {
+                post(() -> conversation.handle(heard));
+            }
+
+            @Override public void onLive(List<Heard> live) {
+                post(() -> {
+                    if (ear == this) Session.this.onLive(live);
+                });
+            }
+
+            @Override public void onConnected(boolean connected) {
+                post(() -> {
+                    if (finishing) return;
+                    Hub.state(connected ? Hub.State.LISTENING : Hub.State.CONNECTING, "");
+                    showNotification();
+                });
+            }
+
+            @Override public void onFailed(String message) {
+                post(() -> failed(message));
+            }
+
+            @Override public void onEnded() {
+                post(() -> ears.remove(this));
+            }
+        }
+
         void openMic() {
-            closeMic();
-            int now = turn;
-            listener = new Listener(config, () -> listenKey(config), Listener.URL, new Listener.Events() {
-                @Override public void onHeard(Heard heard) { ifListening(now, () -> Session.this.onHeard(heard)); }
-                @Override public void onLive(List<Heard> live) { ifListening(now, () -> Session.this.onLive(live)); }
-                @Override public void onConnected(boolean yes) { ifListening(now, () -> Session.this.onConnected(yes)); }
-                @Override public void onFailed(String message) { ifListening(now, () -> Session.this.onFailed(message)); }
-            });
-            mic = sound.new Mic(listener::push, level -> ifListening(now, () -> onLevel(level)),
-                    message -> ifListening(now, () -> onFailed(message)));
-            listener.start();
-            mic.start();
+            if (ear != null && ear.finishing) ear.finish();
+            else closeMic();
+            ear = new Ear();
+            ears.add(ear);
+            ear.start();
+        }
+
+        /** Closes the microphone, but still translates what was said. */
+        void finishMic() {
+            if (ear != null && !ear.finishing) ear.finishSoon();
         }
 
         void closeMic() {
-            turn++;
-            if (listener == null) return;
-            mic.close();
-            listener.stop();
-            listener = null;
+            ears.forEach(Ear::stop);
+            ears.clear();
+            ear = null;
             onLive(List.of());
         }
 
@@ -92,7 +160,11 @@ public final class TranslatorService extends Service {
 
         private void speak(String text, String language, boolean toMe, Runnable started,
                            java.util.function.BooleanSupplier cancelled) throws java.io.IOException {
-            if (toMe && !config.speakerForMe() && !sound.hasEarphones()) return;  // read it instead
+            boolean ears = toMe && sound.hasEarphones();
+            if (toMe && !config.speakerForMe() && !ears) return;  // read it instead
+            // The loudspeaker would drown out the person who is holding the button.
+            while (held && !ears && !cancelled.getAsBoolean()) SystemClock.sleep(30);
+            if (cancelled.getAsBoolean()) return;
             try (Response voice = Voice.speak(Voice.TTS_URL, speakKey(config), text, language,
                     toMe ? config.myVoice() : config.theirVoice())) {
                 sound.play(voice.body().byteStream(), toMe, started, cancelled, this::notice);
@@ -106,12 +178,6 @@ public final class TranslatorService extends Service {
             });
         }
 
-        private void ifListening(int when, Runnable action) {
-            ifCurrent(() -> {
-                if (turn == when) action.run();
-            });
-        }
-
         private void notice(String message) {
             ifCurrent(() -> Hub.state(Hub.state, message));
         }
@@ -120,11 +186,7 @@ public final class TranslatorService extends Service {
             Hub.send(Hub.put(Hub.event("level"), "level", Math.round(level * 100) / 100.0));
         }
 
-        @Override public void onHeard(Heard heard) {
-            conversation.handle(heard);
-        }
-
-        @Override public void onLive(List<Heard> live) {
+        private void onLive(List<Heard> live) {
             mine = live;
             if (room != null) {
                 mine = live.stream().filter(h -> h.language().equals(config.me())).collect(Collectors.toList());
@@ -155,15 +217,6 @@ public final class TranslatorService extends Service {
             Hub.put(json, "language", heard.language());
             Hub.put(json, "text", heard.text());
             return Hub.put(json, "translation", heard.translation());
-        }
-
-        @Override public void onConnected(boolean connected) {
-            Hub.state(connected ? Hub.State.LISTENING : Hub.State.CONNECTING, "");
-            showNotification();
-        }
-
-        @Override public void onFailed(String message) {
-            mute(message);
         }
     }
 
@@ -262,7 +315,8 @@ public final class TranslatorService extends Service {
 
         @Override public void onLost() {
             run(() -> {
-                listenAfterJoining = Hub.state == Hub.State.LISTENING || Hub.state == Hub.State.CONNECTING;
+                listenAfterJoining = !held && (Hub.state == Hub.State.LISTENING || Hub.state == Hub.State.CONNECTING);
+                held = false;
                 closed = true;
                 end();
                 room = null;
@@ -274,6 +328,7 @@ public final class TranslatorService extends Service {
 
     private Sound sound;
     private Session session;
+    private volatile boolean held;
     private PowerManager.WakeLock awake;
     private final ExecutorService background = Executors.newCachedThreadPool();
 
@@ -304,7 +359,14 @@ public final class TranslatorService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         String action = intent == null || intent.getAction() == null ? STOP : intent.getAction();
         switch (action) {
-            case LISTEN -> listen();
+            case LISTEN -> {
+                held = intent.getBooleanExtra(HOLD, false);
+                // Answering means the loudspeaker can stop. The text stays on the screen.
+                if (held && session != null && sound.speakerBusy()) session.conversation.discardPending();
+                listen();
+            }
+            case LOCK -> held = false;
+            case RELEASE -> release();
             case MUTE -> {
                 listenAfterJoining = false;
                 mute("");
@@ -329,8 +391,8 @@ public final class TranslatorService extends Service {
             foreground();
             return;
         }
-        if (room == null) end();
         Config config = room == null ? new Store(this).config() : session.config;
+        if (room == null && session != null && !session.config.equals(config)) end();
         Hub.state(Hub.State.CONNECTING, "");
         if (!foreground()) return;
         boolean borrows = phones != null && phones.host != null && config.sonioxKey().isEmpty();
@@ -346,11 +408,28 @@ public final class TranslatorService extends Service {
             return;
         }
         awake.acquire();
-        if (room == null) session = new Session(config);
+        if (session == null) session = new Session(config);
         session.openMic();
     }
 
+    private void release() {
+        held = false;
+        waitingForKeys = false;
+        listenAfterJoining = false;
+        if (session == null) {  // it never started
+            if (Hub.state == Hub.State.OFF) stopSelf();
+            else if (Hub.state == Hub.State.CONNECTING) mute("");
+            return;
+        }
+        if (Hub.state == Hub.State.MUTED) return;  // it failed while the button was held
+        session.finishMic();
+        if (room == null) awake.acquire(60_000);  // enough for the last words
+        Hub.state(Hub.State.MUTED, "");
+        showNotification();
+    }
+
     private void mute(String notice) {
+        held = false;
         waitingForKeys = false;
         if (room == null) end();
         else if (session != null) session.closeMic();
@@ -461,6 +540,7 @@ public final class TranslatorService extends Service {
     /** Ends the connection to other phones, if there is one. */
     private void leave() {
         end();
+        held = false;
         if (phones != null) phones.closed = true;
         phones = null;
         if (door != null) {

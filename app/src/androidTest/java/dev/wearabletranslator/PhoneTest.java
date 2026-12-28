@@ -62,7 +62,7 @@ public class PhoneTest {
 
     @Test public void theScreenShowsAConversation() throws Exception {
         waitForPage("document.getElementById('lang-me').innerText", "Sloven");
-        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
         device.runOnMainSync(() -> Hub.show(new Line(Hub.nextId(), false, "", "lt", "sk", "Laba diena",
                 "Dobr\u00fd de\u0148", Line.Status.DONE)));
         waitForPage("document.getElementById('say-me').innerText", "Dobr\u00fd de\u0148");
@@ -70,7 +70,7 @@ public class PhoneTest {
     }
 
     @Test public void theHalvesAreEqual() throws Exception {
-        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
         waitForPage("getComputedStyle(document.documentElement).getPropertyValue('--top') !== '0px'", "true");
         String halves = "[...document.querySelectorAll('.half')].map(h => Math.round(h.getBoundingClientRect().height))";
         assertEquals("true", page("(h => Math.abs(h[0] - h[1]) <= 1 && Math.abs(h[0] + h[1] + document.querySelector('nav').offsetHeight - innerHeight) <= 1)(" + halves + ")"));
@@ -79,16 +79,35 @@ public class PhoneTest {
     }
 
     @Test public void theServiceExplainsAMissingKey() throws Exception {
-        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
         context.startForegroundService(TranslatorService.intent(context, TranslatorService.LISTEN));
         waitForPage("document.querySelector('#you .status').innerText", "Add your Soniox key");
         page("Android.send('key', JSON.stringify({name: 'claude', value: 'x'}))");
-        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
+    }
+
+    /** Soniox refuses this key, which must not leave the microphone on or crash the service. */
+    @Test public void lettingGoClosesTheMicrophone() throws Exception {
+        waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
+        new Store(context).saveKey("soniox", "not a real key");
+        page("Android.send('listen', '{\"hold\":true}')");
+        waitUntil(() -> Hub.state != Hub.State.OFF);
+        page("Android.send('release', '{}')");
+        waitUntil(() -> Hub.state == Hub.State.MUTED);
+        Thread.sleep(1500);
+        assertEquals(Hub.State.MUTED, Hub.state);
+        page("Android.send('stop', '{}')");
+        waitUntil(() -> Hub.state == Hub.State.OFF);
+    }
+
+    private static void waitUntil(java.util.function.BooleanSupplier done) throws InterruptedException {
+        for (int i = 0; i < 100 && !done.getAsBoolean(); i++) Thread.sleep(100);
+        assertTrue("state " + Hub.state, done.getAsBoolean());
     }
 
     /** An emulator may have no Bluetooth. Then the app has to say so. */
     @Test public void otherPhonesCanBeAwaited() throws Exception {
-        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
         new Store(context).saveKey("soniox", "not a real key");
         page("document.getElementById('tab-phones').click()");
         try {
@@ -100,7 +119,7 @@ public class PhoneTest {
         } finally {
             page("document.getElementById('tab-talk').click()");
         }
-        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
     }
 
     @Test public void keysAreEncrypted() throws Exception {

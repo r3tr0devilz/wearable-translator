@@ -24,7 +24,8 @@ Android then refuses to install over the old one, so uninstall it first and ente
 ## Use it
 
 - **Yellow half:** the other person. **Blue half:** you. Tap a language name to change it.
-- **Big button:** start and mute. It keeps translating with the screen locked. The notification has
+- **Big button:** hold it while you talk and let go to hear the translation. To leave the mic on,
+  swipe up while holding; tap to stop. It then keeps translating with the screen locked. The notification has
   Mute and Stop.
 - **Turn their side:** turns the yellow half upside down, so someone sitting opposite you can read
   it while the phone lies between you. Tap "Turn it back" to undo it.
@@ -45,7 +46,7 @@ person's language, and translations go to the earphones instead of the loudspeak
 3. On one phone, tap **Wait for the others**. On the others, tap that phone's name.
 4. To see who said what, everyone can enter **Your name** in Settings. Otherwise the phone's name is
    shown.
-5. Everyone taps the big button to speak. Muted phones still hear the others.
+5. Everyone holds the big button to speak, or swipes up to leave the mic on. Muted phones still hear the others.
 
 Up to five phones can join, and everyone speaks one of the first phone's two languages. Each phone
 needs internet. A phone without a Soniox key can use the first phone's account if that phone turns

@@ -72,7 +72,13 @@ nav b{position:absolute;top:-4px;right:0;min-width:20px;height:20px;padding:0 5p
 #last .note{font-size:15px;font-weight:600;margin-top:12px}
 #bar{position:relative;z-index:2;height:0;align-items:center;justify-content:center}
 #mic{width:104px;height:104px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;position:relative;transition:transform .15s}
+#mic{touch-action:none;user-select:none;-webkit-user-select:none}#mic svg{pointer-events:none}
 #mic:active{transform:scale(.95)}
+.holding #mic{transform:translateY(var(--drag,0px)) scale(1.08);transition:none}
+#lock{position:absolute;left:50%;bottom:0;width:64px;height:168px;margin-left:-32px;border-radius:32px;background:#17151c;color:#fff;display:grid;justify-items:center;align-content:start;gap:4px;padding-top:12px;pointer-events:none;opacity:0;transform:translateY(28px);transition:opacity .16s,transform .2s;box-shadow:0 0 0 3px #ffffff40}
+.holding #lock{opacity:1;transform:none;transition-delay:.12s}
+#lock svg{width:24px;height:24px}#lock svg+svg{opacity:.7;animation:nudge 1s ease-in-out infinite}
+@keyframes nudge{50%{transform:translateY(-5px)}}
 #mic::before{content:"";position:absolute;inset:-9px;border-radius:50%;background:var(--ink);opacity:.2;transform:scale(calc(1 + var(--level,0)*.55));z-index:-1}
 #mic svg{width:42px;height:42px}
 #dock{position:relative;height:104px;flex:none;color:var(--on-you);place-items:end center;padding:0 20px 12px}
@@ -187,7 +193,7 @@ dialog::backdrop{background:#0009}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
 @media(max-width:350px){.chip{padding:0 12px;font-size:15px;gap:6px}#flip svg{display:none}}
 @media(max-height:620px){:root{--navh:60px}.say p{font-size:calc(var(--fit,44px)*.7*var(--size))}#you footer{font-size:14px;min-height:34px}nav i{height:28px}nav button{gap:2px}#mic{width:88px;height:88px}#you{padding-top:52px}#them{padding-bottom:54px}.flip #them{padding-top:54px}}
-@media(max-height:460px){:root{--navh:50px}nav button{flex-direction:row}nav i{width:48px}#mic{width:68px;height:68px}#mic svg{width:30px;height:30px}#them{padding-block:calc(4px + var(--top)) 40px}#you{padding-block:38px 2px}.flip #them{padding-block:40px calc(4px + var(--top))}.say .name{font-size:36px}#you footer{min-height:22px}}
+@media(max-height:460px){#lock{height:112px;padding-top:7px}:root{--navh:50px}nav button{flex-direction:row}nav i{width:48px}#mic{width:68px;height:68px}#mic svg{width:30px;height:30px}#them{padding-block:calc(4px + var(--top)) 40px}#you{padding-block:38px 2px}.flip #them{padding-block:40px calc(4px + var(--top))}.say .name{font-size:36px}#you footer{min-height:22px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -203,7 +209,7 @@ dialog::backdrop{background:#0009}
 </section>
 <main id="chat" tabindex="0" aria-label="Conversation">
 <header><h1>Chat</h1><button class="chip" id="clear"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Clear</span></button></header>
-<div id="none"><svg viewBox="0 0 120 84" aria-hidden="true"><path fill="var(--them)" d="M20 4h44a16 16 0 0 1 16 16v10a16 16 0 0 1-16 16H4V20A16 16 0 0 1 20 4z"/><path fill="var(--you)" d="M56 34h44a16 16 0 0 1 16 16v30H56a16 16 0 0 1-16-16V50a16 16 0 0 1 16-16z"/></svg>Nothing said yet.<br>Tap the microphone and start talking.</div>
+<div id="none"><svg viewBox="0 0 120 84" aria-hidden="true"><path fill="var(--them)" d="M20 4h44a16 16 0 0 1 16 16v10a16 16 0 0 1-16 16H4V20A16 16 0 0 1 20 4z"/><path fill="var(--you)" d="M56 34h44a16 16 0 0 1 16 16v30H56a16 16 0 0 1-16-16V50a16 16 0 0 1 16-16z"/></svg>Nothing said yet.<br>Hold the microphone and start talking.</div>
 <ol id="log" role="log"></ol></main>
 <section class="page" id="phones" aria-label="Phones">
 <div class="hero"><svg id="art" viewBox="0 0 340 168" aria-hidden="true">
@@ -220,7 +226,7 @@ dialog::backdrop{background:#0009}
 <p>Connected phones show it when you speak.</p><svg class="swell" viewBox="0 0 400 38" preserveAspectRatio="none" aria-hidden="true"><path opacity=".35" d="M0 22C50 2 90 6 140 16s90 12 140-2 80-10 120 4v20H0z"/><path d="M0 26c60-16 100-8 150 0s90 8 140-4 70-6 110 2v14H0z"/></svg></div>
 <div class="cards" id="options"></div>
 </section>
-<div id="bar"><button id="mic"></button></div>
+<div id="bar"><div id="lock" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg></div><button id="mic"></button></div>
 <section class="half" id="you" aria-label="For you">
 <header><button class="chip" id="lang-me"></button><button class="chip" id="flip"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.500L21 9M21 4v5h-5M20 13a8 8 0 0 1-14 4.500L3 15M3 20v-5h5"/></svg><span></span></button></header>
 <div class="say" id="say-me"></div>
@@ -281,6 +287,7 @@ let state = 'off', notice = '', earphones = false, live = [], level = 0, shownLe
 let lines = new Map();
 let tab = 'talk', flipped = memory('flip') === '1', size = +memory('size') || 0;
 let keyNotes = {};
+let hold = null;   // while a finger is on the microphone button: where it started, and when
 // Other phones. `linkedAt` is how many sentences there were before they connected.
 let link = {state: 'off', people: [], problem: ''}, paired = null, linkedAt = 0;
 const joined = () => link.state === 'joined' || (link.state === 'hosting' && link.people.length > 0);
@@ -398,12 +405,12 @@ function paintTalk() {
 }
 
 function paint() {
-  const on = state === 'listening' || state === 'connecting' || playing;
+  const on = hold || state === 'listening' || state === 'connecting' || playing;
   document.body.dataset.tab = tab;
-  for (const [name, yes] of [['joined', joined()], ['flip', flipped], ['on', on]]) document.body.classList.toggle(name, yes);
+  for (const [name, yes] of [['joined', joined()], ['flip', flipped], ['on', !!on], ['holding', !!hold]]) document.body.classList.toggle(name, yes);
   document.documentElement.style.setProperty('--size', SIZES[size][1]);
-  $('mic').innerHTML = on ? ICON.pause : ICON.mic;
-  $('mic').setAttribute('aria-label', on ? 'Mute' : 'Listen');
+  $('mic').innerHTML = on && !hold ? ICON.pause : ICON.mic;
+  $('mic').setAttribute('aria-label', on ? 'Stop listening' : 'Start listening');
   $('flip').lastChild.textContent = flipped ? 'Turn it back' : 'Turn their side';
   for (const [id, who] of [['me', 'me'], ['one', 'me'], ['others', 'others']]) {
     const b = $('lang-' + id);
@@ -413,8 +420,8 @@ function paint() {
   }
   $('people').innerHTML = ICON.phones + '<span></span>'; $('people').lastChild.textContent = link.people.join(', ');
   $('people').setAttribute('aria-label', 'Connected phones: ' + link.people.join(', '));
-  const status = notice || (playing ? 'Sample conversation' : waiting() ? 'Still connecting. Tap to see the phones' : {
-    off: APP ? 'Tap to start' : 'Tap to play a sample', connecting: 'Connecting', muted: joined() ? 'Muted. Tap to speak, you still hear the others' : 'Muted, no sound is being sent',
+  const status = hold ? 'Let go to translate. Swipe up to keep the mic on' : notice || (playing ? 'Sample conversation' : waiting() ? 'Still connecting. Tap to see the phones' : {
+    off: APP ? 'Hold to talk. Swipe up to keep the mic on' : 'Tap to play a sample', connecting: 'Connecting', muted: joined() ? 'Hold to talk. You still hear the others' : 'Hold to talk. Swipe up to keep the mic on',
     listening: joined() && !earphones ? 'Listening. Connect earphones so voices do not mix' : earphones ? 'Listening. You hear it in your earphones' : set.speakerForMe ? 'Listening. No earphones, using the loudspeaker' : 'Listening. No earphones, read it here',
   }[state]);
   document.querySelectorAll('.status').forEach(e => { if (e.textContent !== status) e.textContent = status; });
@@ -584,7 +591,7 @@ function phonesPage(add) {
     r.append(element('span', 'face' + (mine ? ' mine' : ''), name.charAt(0).toUpperCase()), t); return r;
   };
   if (joined()) {
-    say(link.people.length > 1 ? `${link.people.length} phones connected` : 'Connected', 'Everyone taps the microphone on their own phone to speak.');
+    say(link.people.length > 1 ? `${link.people.length} phones connected` : 'Connected', 'Everyone holds the microphone on their own phone to speak.');
     add(heading('In this conversation'), card(person(set.name || paired && paired.name || 'You', 'This phone', true), ...link.people.map(n => person(n, 'Connected'))));
     const s = element('div', 'stack'); s.style.marginTop = '16px';
     s.append(button('to-talk', 'solid wide', 'Go to the conversation', () => go('talk')), button('leave', 'quiet wide', 'Disconnect', () => { stopSample(); tell('stop'); link = {state: 'off', people: [], problem: ''}; paint(); }));
@@ -663,21 +670,57 @@ $('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.targ
 
 // Controls
 
+/** Shows a hint for a few seconds. */
+function hint(text) {
+  notice = text; paint();
+  setTimeout(() => { if (notice === text) { notice = ''; paint(); } }, 6000);
+}
+// Hold to talk. Swiping up while holding keeps the microphone on.
+const LOCK_AT = 72;
+let handled = false;   // the browser also reports a click when a hold ends
+$('mic').onpointerdown = e => {
+  const on = playing || state === 'listening' || state === 'connecting';
+  if (hold || e.button || on || waiting() || (APP && set.keys && !set.keys.soniox && link.state !== 'joined')) return;   // a click then
+  hold = {y: e.clientY, since: performance.now(), id: e.pointerId, ready: false};
+  notice = ''; $('mic').setPointerCapture(e.pointerId);
+  tell('listen', {hold: true}); paint();
+};
+$('mic').onpointermove = e => {
+  if (!hold || e.pointerId !== hold.id) return;
+  const up = Math.max(0, hold.y - e.clientY);
+  $('mic').style.setProperty('--drag', -Math.min(up, LOCK_AT) + 'px');
+  if (up >= LOCK_AT) letGo(true);
+};
+$('mic').onpointerup = $('mic').onpointercancel = $('mic').onlostpointercapture = () => letGo(false);
+document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(false); });
+$('mic').oncontextmenu = e => e.preventDefault();
+function letGo(lock) {
+  if (!hold) return;
+  const short = performance.now() - hold.since < 300;
+  hold = null; handled = true; $('mic').style.removeProperty('--drag');
+  if (!lock) setTimeout(() => { handled = false; }, 60);
+  if (!APP) return startSample(joined());
+  if (lock) { tell('lock'); tell('buzz'); return hint('The mic stays on. Tap to stop'); }
+  level = 0; state = 'muted';
+  if (short) { tell('mute'); hint('Hold the button while you talk. Swipe up to keep the mic on'); }
+  else { tell('release'); paint(); }
+}
+addEventListener('pointerup', () => setTimeout(() => { handled = false; }, 60));
+// A tap while the microphone stays on, and every use by keyboard or screen reader.
 $('mic').onclick = () => {
+  if (handled) { handled = false; return; }
   notice = '';
   if (playing) { stopSample(); return paint(); }
   if (!APP) return startSample(joined());
   if (waiting()) return go('phones');
-  if (state === 'listening' || state === 'connecting') return tell('mute');
+  if (state === 'listening' || state === 'connecting') { state = 'muted'; level = 0; tell('release'); return paint(); }
   if (set.keys && !set.keys.soniox && link.state !== 'joined') { keyNotes.soniox = 'Add this key to start. To look around first, play the sample in Settings.'; return openTranslator(); }
-  tell('listen');
+  tell('listen'); hint('The mic stays on. Tap to stop');
 };
 $('people').onclick = () => go('phones');
 $('clear').onclick = () => ask('Clear the conversation?', 'It cannot be brought back.', 'Keep it', 'Clear', () => { stopSample(); lines.clear(); linkedAt = 0; tell('clear'); paint(); });
 $('flip').onclick = () => { flipped = !flipped; memory('flip', flipped ? 1 : 0);
-  const hint = notice = flipped ? 'The yellow half now faces the person opposite you. Lay the phone between you.' : 'Both halves face you again.';
-  paint();
-  setTimeout(() => { if (notice === hint) { notice = ''; paint(); } }, 6000);
+  hint(flipped ? 'The yellow half now faces the person opposite you. Lay the phone between you.' : 'Both halves face you again.');
 };
 
 // Messages from the app
@@ -691,7 +734,7 @@ function onPhones(next) {
 }
 window.receive = m => {
   if (m.type === 'hello' || m.type === 'settings') { const {type, lines: l, live: v, earphones: e, ...rest} = m; set = {...set, ...rest}; if (type === 'hello') { earphones = e; live = v; lines = new Map(l.map(x => [x.id, x])); } }
-  else if (m.type === 'state') { if (playing && m.state !== 'off' && m.state !== 'muted') stopSample(); state = m.state; notice = m.notice; if (state !== 'listening') level = 0; }
+  else if (m.type === 'state') { if (playing && m.state !== 'off' && m.state !== 'muted') stopSample(); state = m.state; if (m.notice || !notice.startsWith('The mic stays on') && !notice.startsWith('Hold the button')) notice = m.notice; if (hold && m.notice && (state === 'off' || state === 'muted')) { hold = null; handled = true; $('mic').style.removeProperty('--drag'); } if (state !== 'listening') level = 0; }
   else if (m.type === 'phones') onPhones(m);
   else if (m.type === 'paired') paired = m;
   else if (m.type === 'pair') { set.me = m.me; set.others = m.others; }
@@ -700,7 +743,7 @@ window.receive = m => {
     for (const [name, value] of [['top', m.top], ['bottom', m.bottom], ['side', m.side]]) document.documentElement.style.setProperty('--' + name, value + 'px');
     return wake();
   }
-  else if (m.type === 'level') { level = m.level; return; }
+  else if (m.type === 'level') { level = m.level; if (hold && !hold.ready) { hold.ready = true; tell('buzz'); } return; }
   else if (m.type === 'live') { live = m.live; return paintTalk(); }
   else if (m.type === 'line') { if (playing) return; lines.set(m.line.id, m.line); $('clear').hidden = false; return paintTalk(); }
   else if (m.type === 'clear') { lines.clear(); linkedAt = 0; }

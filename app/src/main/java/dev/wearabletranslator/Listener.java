@@ -23,6 +23,8 @@ final class Listener {
         void onConnected(boolean connected);
         /** Listening cannot go on, for example because of a wrong key. */
         void onFailed(String message);
+        /** Everything said before finish() has been reported. Nothing follows. */
+        default void onEnded() {}
     }
 
     static final String URL = "wss://stt-rt.soniox.com/transcribe-websocket";
@@ -30,6 +32,8 @@ final class Listener {
     static final int RATE = 16000;
     /** Audio kept while the network is away. Older audio would be translated too late. */
     private static final int KEEP_BYTES = RATE * 2 * 6;
+    /** How long the last words may take after finish(). */
+    private static final int FINISH_MS = 6000;
 
     private final Config config;
     private final java.util.function.Supplier<String> key;
@@ -41,6 +45,8 @@ final class Listener {
     private WebSocket socket;
     private boolean open;
     private boolean stopped;
+    private volatile boolean finishing;
+    private Connection connection;
     private int failures;
 
     Listener(Config config, java.util.function.Supplier<String> key, String url, Events events) {
@@ -54,11 +60,12 @@ final class Listener {
         if (stopped) return;
         Request request = new Request.Builder().url(url)
                 .header("Authorization", "Bearer " + key.get()).build();
-        socket = Http.CLIENT.newWebSocket(request, new Connection());
+        connection = new Connection();
+        socket = Http.CLIENT.newWebSocket(request, connection);
     }
 
     synchronized void push(byte[] pcm) {
-        if (stopped) return;
+        if (stopped || finishing) return;
         ByteString audio = ByteString.of(pcm);
         if (open && socket.queueSize() < KEEP_BYTES) {
             socket.send(audio);
@@ -68,6 +75,34 @@ final class Listener {
         waiting.add(audio);
         waitingBytes += audio.size();
         while (waitingBytes > KEEP_BYTES) waitingBytes -= waiting.remove().size();
+    }
+
+    /** No more sound will come. Reports the last words, then ends. */
+    synchronized void finish() {
+        if (stopped || finishing) return;
+        finishing = true;
+        if (open) socket.send("");  // Soniox answers with the last words and "finished"
+        timer.schedule(this::end, FINISH_MS, TimeUnit.MILLISECONDS);
+    }
+
+    private void end() {
+        boolean unsent;
+        Connection last;
+        WebSocket s;
+        synchronized (this) {
+            if (stopped) return;
+            unsent = !waiting.isEmpty();
+            last = connection;
+            s = socket;
+            stopped = true;
+            open = false;
+            timer.shutdown();
+        }
+        if (last != null) last.finish();
+        if (s != null) s.cancel();
+        events.onLive(List.of());
+        if (unsent) events.onFailed("The internet connection is too slow or missing");
+        events.onEnded();
     }
 
     synchronized void stop() {
@@ -96,11 +131,20 @@ final class Listener {
     }
 
     private void lost(WebSocket s, Integer code) {
+        boolean refused = code != null && Http.permanent(code), ending;
+        synchronized (this) {
+            if (!current(s)) return;
+            ending = finishing && !refused && waiting.isEmpty();
+        }
+        if (ending) {
+            end();
+            return;
+        }
         synchronized (this) {
             if (!current(s)) return;
             open = false;
             socket = null;
-            if (code != null && Http.permanent(code)) {
+            if (refused) {
                 stopped = true;
                 timer.shutdownNow();
             } else {
@@ -110,7 +154,10 @@ final class Listener {
         }
         s.cancel();
         events.onLive(List.of());
-        if (code != null && Http.permanent(code)) events.onFailed(Http.refusal("Soniox", code));
+        if (refused) {
+            events.onFailed(Http.refusal("Soniox", code));
+            if (finishing) events.onEnded();
+        }
         else events.onConnected(false);
     }
 
@@ -128,6 +175,7 @@ final class Listener {
                 while (!waiting.isEmpty()) s.send(waiting.remove());
                 waitingBytes = 0;
                 open = true;
+                if (finishing) s.send("");
             }
             events.onConnected(true);
         }

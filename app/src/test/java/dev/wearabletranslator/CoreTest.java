@@ -60,6 +60,7 @@ public class CoreTest {
         public void onLive(List<Heard> l) { events.add("live " + l.size()); }
         public void onConnected(boolean c) { events.add("connected " + c); }
         public void onFailed(String m) { events.add("failed " + m); }
+        public void onEnded() { events.add("ended"); }
         String next() throws InterruptedException {
             String e = events.poll(8, TimeUnit.SECONDS);
             assertNotNull("nothing happened", e);
@@ -82,6 +83,37 @@ public class CoreTest {
                 }
             }
         });
+    }
+
+    /** Letting the button go must not lose the last words, even if the connection is not ready yet. */
+    @Test public void finishingReportsTheLastWords() throws Exception {
+        String words = new JSONObject().put("tokens", new JSONArray().put(token("Labas", "lt", true))).toString();
+        BlockingQueue<String> received = new LinkedBlockingQueue<>();
+        for (int i = 0; i < 2; i++) server.enqueue(new MockResponse().withWebSocketUpgrade(new WebSocketListener() {
+            @Override public void onMessage(WebSocket s, String text) {
+                received.add(text.isEmpty() ? "end" : "setup");
+                if (!text.isEmpty()) return;
+                s.send(words);
+                s.send("{\"tokens\":[],\"finished\":true}");
+            }
+            @Override public void onMessage(WebSocket s, ByteString bytes) { received.add("sound"); }
+        }));
+        for (boolean early : new boolean[]{true, false}) {
+            Log log = new Log();
+            Listener listener = listener(config("soniox"), log);
+            listener.start();
+            if (!early) assertEquals("connected true", log.next());
+            listener.push(new byte[]{1, 0});
+            listener.finish();
+            listener.push(new byte[]{2, 0});  // too late
+            if (early) assertEquals("connected true", log.next());
+            assertEquals("live 1", log.next());
+            assertEquals("heard Labas=", log.next());
+            assertEquals("live 0", log.next());
+            assertEquals("ended", log.next());
+            for (String expected : List.of("setup", "sound", "end")) assertEquals(expected, received.poll(5, TimeUnit.SECONDS));
+            assertNull(log.events.poll(700, TimeUnit.MILLISECONDS));  // and does not reconnect
+        }
     }
 
     @Test public void listensAndReconnects() throws Exception {
