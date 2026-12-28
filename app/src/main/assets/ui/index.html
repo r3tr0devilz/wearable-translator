@@ -3,166 +3,244 @@
 <head>
 <meta charset="utf-8">
 <title>Conversation translator</title>
-<meta name="claude:search" content="A phone app that translates a live conversation between two languages. The screen is split into a yellow half for the other person and a blue half for you, with a wave between them that moves with the voice. Pick languages, turn the top half around for someone opposite, or read the whole conversation as chat. A separate mode shows how several phones connect, one for each person.">
+<meta name="claude:search" content="A phone app that translates a live conversation between two languages. The screen is split into a yellow half for the other person and a blue half for you, with a wave between them that moves with the voice. Pick languages, turn the top half around for someone opposite, or read the whole conversation as chat. A bar at the bottom leads to the chat, to connecting several phones, and to colourful settings.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 @font-face{font-family:Onest;src:url(onest-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
 @font-face{font-family:Onest;src:url(onest-latin-ext-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+100-24F,U+1E00-1EFF}
 @font-face{font-family:Onest;src:url(onest-cyrillic-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+400-45F,U+490-491}
-:root{color-scheme:light;--bg:#fff;--ink:#17151c;--soft:#5d5967;--line:#dcd9e2;--them:#ffc62e;--on-them:#17151c;--you:#2239c4;--on-you:#fff;--them-old:#fff0c2;--you-old:#e0e5ff;--size:1;--top:0px;--bottom:0px;--side:0px}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#151318;--ink:#f7f4ee;--soft:#b9b3c2;--line:#403c47;--them:#efb223;--you:#2034a8;--them-old:#40371d;--you-old:#272f5e}}
-:root[data-theme=dark]{color-scheme:dark;--bg:#151318;--ink:#f7f4ee;--soft:#b9b3c2;--line:#403c47;--them:#efb223;--you:#2034a8;--them-old:#40371d;--you-old:#272f5e}
+:root{color-scheme:light;--bg:#fff;--page:#f1eff5;--card:#fff;--ink:#17151c;--soft:#5d5967;--line:#e2dfe8;--edge:#837e8e;--accent:#2239c4;--on-accent:#fff;--them:#ffc62e;--on-them:#17151c;--you:#2239c4;--on-you:#fff;--them-old:#fff0c2;--you-old:#e0e5ff;--nav:#17151c;--size:1;--top:0px;--bottom:0px;--side:0px;--navh:72px}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#151318;--page:#151318;--card:#242129;--ink:#f7f4ee;--soft:#b9b3c2;--line:#38343f;--edge:#8d8698;--accent:#9dabff;--on-accent:#17151c;--them:#efb223;--you:#2c45cf;--them-old:#40371d;--you-old:#272f5e;--nav:#0c0b0e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#151318;--page:#151318;--card:#242129;--ink:#f7f4ee;--soft:#b9b3c2;--line:#38343f;--edge:#8d8698;--accent:#9dabff;--on-accent:#17151c;--them:#efb223;--you:#2c45cf;--them-old:#40371d;--you-old:#272f5e;--nav:#0c0b0e}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Onest,system-ui,Roboto,sans-serif;overflow:hidden;position:relative;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-button,input,select{font:inherit;color:inherit}
+button,input{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer;min-height:48px;touch-action:manipulation}
 :focus-visible{outline:3px solid currentColor;outline-offset:3px}
+h1:focus,h2:focus{outline:none}
+h1,h2,p{margin:0}
 svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #wave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.half{flex:none;height:50%;position:relative;display:flex;flex-direction:column;padding-inline:calc(24px + var(--side))}
+
+/* Which parts each tab shows */
+.half,#one,#chat,#bar,#dock,.page{display:none}
+[data-tab=talk]:not(.joined) .half,[data-tab=talk].joined #one,[data-tab=talk] #bar,[data-tab=chat] #bar{display:flex}
+[data-tab=chat] #chat,[data-tab=phones] #phones,[data-tab=settings] #settings{display:block}
+[data-tab=talk].joined #dock,[data-tab=chat] #dock{display:grid}
+
+/* Navigation */
+nav{position:relative;z-index:3;flex:none;height:calc(var(--navh) + var(--bottom));padding:0 calc(8px + var(--side)) var(--bottom);background:var(--nav);color:#c9c4d2;display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:600;line-height:1.2;padding:0;border-radius:20px;outline-offset:-4px}
+nav i{font-style:normal;position:relative;width:60px;height:34px;border-radius:17px;display:grid;place-items:center;transition:color .2s}
+nav i::before{content:"";position:absolute;inset:0;border-radius:17px;background:#ffc62e;transform:scaleX(.4);opacity:0;transition:transform .22s cubic-bezier(.2,.9,.3,1.2),opacity .15s}
+nav svg{position:relative;width:24px;height:24px}
+nav button:active i::before{opacity:.25;transform:none}
+nav [aria-current]{color:#fff}
+nav [aria-current] i{color:#17151c}
+nav [aria-current] i::before{opacity:1!important;transform:none}
+nav b{position:absolute;top:-4px;right:0;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#fff;color:#17151c;font-size:12px;line-height:20px;text-align:center;box-shadow:0 0 0 3px var(--nav)}
+
+/* Talk */
+.half{flex:none;height:calc((100% - var(--navh) - var(--bottom))/2);position:relative;flex-direction:column;padding-inline:calc(20px + var(--side))}
 #them{color:var(--on-them);padding-block:calc(12px + var(--top)) 64px;transition:transform .35s ease}
-#you{color:var(--on-you);padding-block:58px calc(12px + var(--bottom))}
-.flip #to-many{visibility:hidden}.flip #them{transform:rotate(180deg);padding-block:78px calc(12px + var(--top))}
-.half header{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.lang{display:flex;align-items:center;gap:6px;font-weight:600;font-size:17px;padding:0 14px;margin-left:-14px;border-radius:24px}
-.lang span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#flip{margin:0;border:2px solid #fff8;font-size:15px;flex:none}
-.pill{margin:0!important;border:2px solid #0004;font-size:15px!important;flex:none}
-#phones{flex:1;min-height:0;position:relative;color:var(--on-them);display:flex;flex-direction:column;padding:calc(12px + var(--top)) calc(24px + var(--side)) 0;overflow-y:auto}
-#phones header{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;transition:color .3s}
-.speaker-me #phones{color:var(--on-you)}.speaker-me .pill{border-color:#fff8}
-#connect{max-width:560px;padding:14px 0 calc(110px + var(--bottom))}
-#connect h1{font-size:36px;font-weight:800;margin-bottom:10px;text-wrap:balance}
-#connect h2{margin:26px 0 8px;font-size:20px}
-#connect p{margin:0 0 12px;font-size:17px;line-height:1.4}
-#connect .solid,#connect .outline{width:100%;min-height:58px;font-size:18px;background:#17151c;color:#fff;border-radius:18px;margin-bottom:10px;text-align:start;padding:8px 20px;font-weight:650}
-#connect .outline{background:none;color:inherit;border:2px solid #17151c}
-#connect .pick{align-items:flex-start;padding:8px 0}#connect .pick small{color:inherit;opacity:.8}
-#one{flex:1;min-height:0;display:flex;overflow-y:auto;scrollbar-width:none;padding-bottom:76px}
-#one div{margin:auto 0;width:100%}#one p{margin:0;overflow-wrap:break-word}
-#one .who{font-weight:650;font-size:17px;margin-bottom:10px;opacity:.8}
-#one .big{font-weight:750;line-height:1.1;letter-spacing:-.02em;font-size:calc(var(--fit)*1.12*var(--size));text-wrap:balance}
-#one .small{font-size:calc(18px*var(--size));line-height:1.35;margin-top:14px;opacity:.75}
-#one .note{font-size:15px;font-weight:600;margin-top:12px}
-body:not(.many) #phones,.many.chatting #phones,.many #them,.many #you,.many:not(.joined) #bar,.many:not(.joined) #chat{display:none}
-.many.joined #dock{display:grid!important}
-.many:not(.joined) #dock{display:none!important}
-.many:not(.joined) #phones{display:flex!important}
-.lang svg{width:18px;height:18px}
-.lang:active,.icon:active{background:#0002}
-.icon{width:48px;display:grid;place-items:center;border-radius:50%}
-.say{flex:1;min-height:0;overflow-y:auto;display:flex;scrollbar-width:none}
+#you{color:var(--on-you);padding-block:60px 8px}
+.flip #them{transform:rotate(180deg);padding-block:64px calc(12px + var(--top))}
+.half header,#one header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+.chip{display:flex;align-items:center;gap:8px;font-weight:650;font-size:16px;padding:0 16px;border-radius:24px;background:#17151c17;transition:background .15s}
+#you .chip,.speaker-me #one .chip{background:#ffffff2b}
+.chip:active{background:#17151c33}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip svg{width:18px;height:18px}
+.say{flex:1;min-height:0;overflow-y:auto;display:flex;scrollbar-width:none;padding-inline:4px}
 .say div{margin:auto 0;width:100%}
-.say p{margin:0;font-weight:700;line-height:1.12;letter-spacing:-.018em;overflow-wrap:break-word;text-wrap:balance;font-size:calc(var(--fit,44px)*var(--size))}
+.say p{font-weight:700;line-height:1.12;letter-spacing:-.018em;overflow-wrap:break-word;text-wrap:balance;font-size:calc(var(--fit,44px)*var(--size))}
 .say .name{font-size:min(17vw,84px);font-weight:800;letter-spacing:-.05em;line-height:1;overflow-wrap:normal;white-space:nowrap}
-.say .own{opacity:.7;font-weight:550}
+.say .own{opacity:.75;font-weight:550}
 .say .note{font-size:15px;font-weight:600;letter-spacing:0;line-height:1.3;margin-top:10px}
-#you footer{min-height:48px;display:grid;place-items:center;text-align:center;font-weight:600;font-size:15px;line-height:1.3}
-#bar{position:relative;z-index:2;height:0;display:flex;align-items:center;justify-content:center;gap:26px}
+#you footer{display:grid}
+#you footer,#dock{place-items:center;text-align:center;font-weight:600;font-size:15px;line-height:1.3}
+#you footer{min-height:40px;flex:none}
+#one{flex:1;min-height:0;position:relative;color:var(--on-them);flex-direction:column;padding:calc(12px + var(--top)) calc(20px + var(--side)) 0;transition:color .3s}
+.speaker-me #one{color:var(--on-you)}
+#last{flex:1;min-height:0;display:flex;overflow-y:auto;scrollbar-width:none;padding:0 4px 76px}
+#last div{margin:auto 0;width:100%}#last p{overflow-wrap:break-word}
+#last .who{font-weight:650;font-size:17px;margin-bottom:10px;display:flex;align-items:center;gap:10px}
+#last .big{font-weight:750;line-height:1.1;letter-spacing:-.02em;font-size:calc(var(--fit)*1.12*var(--size));text-wrap:balance}
+#last .small{font-size:calc(18px*var(--size));line-height:1.35;margin-top:14px;opacity:.8}
+#last .note{font-size:15px;font-weight:600;margin-top:12px}
+#bar{position:relative;z-index:2;height:0;align-items:center;justify-content:center}
 #mic{width:104px;height:104px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;position:relative;transition:transform .15s}
 #mic:active{transform:scale(.95)}
 #mic::before{content:"";position:absolute;inset:-9px;border-radius:50%;background:var(--ink);opacity:.2;transform:scale(calc(1 + var(--level,0)*.55));z-index:-1}
 #mic svg{width:42px;height:42px}
-.round{width:56px;height:56px;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center}
-#chat .by{font-size:14px;font-weight:700;margin:0 0 4px;opacity:.8}
+#dock{position:relative;height:104px;flex:none;color:var(--on-you);place-items:end center;padding:0 20px 12px}
+
+/* Chat */
 #chat{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;position:relative}
-#chat ol{list-style:none;margin:0 auto;max-width:760px;padding:calc(18px + var(--top)) calc(16px + var(--side)) 90px;display:flex;flex-direction:column;gap:10px;min-height:100%;justify-content:flex-end}
+#chat header{position:sticky;top:0;z-index:1;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(10px + var(--top)) calc(16px + var(--side)) 10px calc(20px + var(--side))}
+#chat h1{font-size:26px}
+#chat header .chip{background:var(--page)}
+#chat ol{list-style:none;margin:0 auto;max-width:760px;padding:8px calc(16px + var(--side)) 90px;display:flex;flex-direction:column;gap:10px;min-height:calc(100% - 68px - var(--top));justify-content:flex-end}
+#chat .by{font-size:14px;font-weight:700;margin:0 0 4px;opacity:.85}
 li{max-width:86%;padding:12px 17px 13px;border-radius:24px 24px 24px 5px;background:var(--them-old);align-self:flex-start;overflow-wrap:anywhere}
 li.mine{align-self:flex-end;background:var(--you-old);border-radius:24px 24px 5px 24px}
-li p{margin:0}
 li .big{font-size:calc(20px*var(--size));line-height:1.28;font-weight:650;letter-spacing:-.01em}
-li .small{font-size:calc(15px*var(--size));margin-top:4px;opacity:.8}
+li .small{font-size:calc(15px*var(--size));margin-top:4px;opacity:.85}
 li .note{font-size:14px;font-weight:600;margin-top:6px}
 li:last-child{background:var(--them);color:var(--on-them);max-width:94%;padding:18px 21px 20px}
 li.mine:last-child{background:var(--you);color:var(--on-you)}
 li:last-child .big{font-size:calc(30px*var(--size));line-height:1.15;font-weight:700;text-wrap:pretty}
 li:last-child .small{font-size:calc(17px*var(--size));margin-top:8px}
-#none{margin:auto;text-align:center;color:var(--soft);font-size:18px;max-width:24ch;padding:20px;position:absolute;inset:0;height:max-content}
-#dock{position:relative;height:calc(104px + var(--bottom));flex:none;color:var(--on-you);display:grid;place-items:end center;padding:0 20px calc(12px + var(--bottom));text-align:center;font-weight:600;font-size:15px;line-height:1.3}
-.chatting #you,.chatting #them{display:none}
-body:not(.chatting) #chat,body:not(.chatting) #dock{display:none}
-dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-height:90%;border-radius:28px 28px 0 0;background:var(--bg);color:var(--ink);overflow:hidden}
-dialog[open]{display:flex;flex-direction:column;animation:up .24s ease-out}
-@keyframes up{from{transform:translateY(60px);opacity:0}}
-dialog::backdrop{background:#0008}
-.top{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 6px 24px}
-h1{font-size:26px;letter-spacing:-.03em;line-height:1.1;margin:0}
-.body{overflow-y:auto;padding:4px 24px calc(28px + var(--bottom))}
-h2{font-size:18px;margin:26px 0 6px;letter-spacing:-.01em}
-.body p{margin:4px 0;color:var(--soft);font-size:15px}
-.body a{color:inherit;font-weight:600}
-input:not([type=checkbox],[type=radio]),select{width:100%;min-height:52px;border:2px solid var(--line);border-radius:16px;background:var(--bg);padding:8px 16px;font-size:17px}
-.field{display:grid;gap:5px;margin-top:12px;font-weight:600}
-.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.solid{background:var(--ink);color:var(--bg);border-radius:16px;padding:8px 20px;font-weight:650}
-.quiet{border:2px solid var(--line);border-radius:16px;padding:8px 18px;font-weight:600}
-.pick{display:flex;align-items:center;gap:14px;min-height:52px;cursor:pointer;font-size:17px}
-.pick input{width:24px;height:24px;margin:0;accent-color:var(--you);flex:none}
-.pick span{flex:1}.pick small{display:block;color:var(--soft);font-size:14px;line-height:1.35}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.seg button{border:2px solid var(--line);border-radius:16px;font-weight:650}
-[aria-pressed=true]{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important}
-#list button{width:100%;min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start;border-radius:16px;padding:6px 16px;font-size:20px;font-weight:650}
-#list small{font-size:15px;font-weight:450;opacity:.75}
-.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
-@media(max-height:560px){#mic{width:80px;height:80px}#them{padding-block:calc(4px + var(--top)) 46px}#you{padding-block:44px calc(4px + var(--bottom))}.flip #them{padding-block:52px calc(4px + var(--top))}.say .name{font-size:44px}}
-@media(max-height:620px){.say p{font-size:calc(var(--fit,44px)*.7*var(--size))}#you footer{font-size:14px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#none{position:absolute;inset:0;margin:auto;height:max-content;padding:20px;text-align:center;color:var(--soft);font-size:18px;text-wrap:balance}
+#none svg{display:block;width:120px;height:84px;margin:0 auto 16px;stroke:none}
+
+/* Phones and Settings */
+.page{position:relative;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:var(--page);animation:in .2s ease-out}
+@keyframes in{from{opacity:.3}}
+.page::before{content:"";display:block;position:sticky;top:0;height:var(--top);background:var(--hero);z-index:2}
+#phones{--hero:var(--you);--on-hero:var(--on-you)}#settings{--hero:var(--them);--on-hero:var(--on-them)}
+.hero{position:relative;background:var(--hero);color:var(--on-hero);padding:16px calc(20px + var(--side)) 62px}
+.hero>*,.cards{max-width:600px;margin-inline:auto}
+.hero>.swell{position:absolute;left:0;bottom:-1px;width:100%;max-width:none;height:38px;stroke:none;fill:var(--page)}
+h1{font-size:34px;font-weight:800;letter-spacing:-.035em;line-height:1.05;text-wrap:balance}
+.hero p{font-size:17px;line-height:1.4;margin-top:8px}
+#art{display:block;width:100%;height:168px;stroke:none;margin-bottom:14px}
+.me{display:flex;align-items:center;gap:16px;margin-top:20px}
+.face{width:44px;height:44px;border-radius:50%;background:var(--them);color:var(--on-them);display:grid;place-items:center;font-weight:800;font-size:19px;flex:none}
+.face.mine{background:var(--you);color:var(--on-you)}
+.me .face{width:72px;height:72px;font-size:32px;background:#17151c;color:#ffc62e}
+.me label{flex:1;font-weight:600;font-size:15px}
+.me input{display:block;width:100%;min-height:48px;margin-top:2px;padding:0;border:0;border-bottom:3px solid #17151c;border-radius:0;background:none;font-size:25px;font-weight:750;letter-spacing:-.02em}
+.me input::placeholder{color:#17151cb8;opacity:1}
+.me input:focus{outline:none;border-bottom-width:5px}
+.cards{padding:0 calc(16px + var(--side)) 36px}
+h2{font-size:17px;font-weight:700;letter-spacing:-.01em;margin:26px 6px 8px}
+.cards>h2:first-child{margin-top:2px}
+.card{background:var(--card);border-radius:26px;overflow:hidden}
+.row{width:100%;min-height:68px;display:flex;align-items:center;gap:14px;padding:11px 16px;text-align:start;position:relative;transition:background .15s;outline-offset:-4px;border-radius:26px}
+label.row{cursor:pointer}
+button.row:active,label.row:active{background:var(--line)}
+.row+.row::before{content:"";position:absolute;top:0;left:74px;right:16px;height:1px;background:var(--line)}
+.disc{width:44px;height:44px;border-radius:15px;display:grid;place-items:center;flex:none;background:var(--you);color:var(--on-you)}
+.disc.y{background:var(--them);color:var(--on-them)}.disc.k{background:var(--ink);color:var(--card)}
+.disc svg{width:23px;height:23px}
+.row .t{flex:1;font-weight:650;font-size:17px;line-height:1.25}
+.row small{display:block;color:var(--soft);font-size:14px;font-weight:450;line-height:1.35;margin-top:3px}
+.row .v{color:var(--soft);font-size:16px;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .v.todo{background:var(--them);color:var(--on-them);font-size:14px;font-weight:700;padding:5px 12px;border-radius:14px}
+.row>svg{width:18px;height:18px;color:var(--soft);margin-left:-6px}
+.switch{appearance:none;width:54px;height:32px;margin:0;border-radius:16px;border:2px solid var(--edge);background:none;position:relative;flex:none;cursor:pointer;transition:background .18s,border-color .18s}
+.switch::after{content:"";position:absolute;width:16px;height:16px;left:6px;top:6px;border-radius:50%;background:var(--edge);transition:transform .18s,background .18s}
+.switch:checked{background:var(--accent);border-color:var(--accent)}
+.switch:checked::after{background:var(--on-accent);transform:translateX(22px) scale(1.4)}
+.switch:focus-visible{outline-color:var(--ink)}
+.text{padding:16px 18px;color:var(--soft);font-size:15px}
+.warn{background:var(--ink);color:var(--card);border-radius:26px;padding:20px;margin:8px 0 22px;display:grid;gap:6px}
+.warn strong{font-size:20px;letter-spacing:-.02em;line-height:1.2}
+.warn .solid{background:#ffc62e;color:#17151c;margin-top:10px}
+.solid{background:var(--ink);color:var(--card);border-radius:20px;padding:8px 22px;min-height:56px;font-size:17px;font-weight:700}
+.wide{width:100%;display:flex;align-items:center;justify-content:center;gap:10px}
+.quiet{border:2px solid var(--edge);border-radius:20px;padding:8px 20px;min-height:56px;font-weight:650}
+.solid:active,.quiet:active{opacity:.75}
+.stack{display:grid;gap:10px;margin-bottom:14px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--page);border-radius:20px;padding:4px;margin:0 16px 16px}
+.seg button{border-radius:16px;font-weight:650;font-size:15px;display:grid;place-items:center;align-content:center;min-height:66px;gap:2px}
+.seg i{font-style:normal;font-weight:800;line-height:1;height:26px;display:grid;place-items:end}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--card)}
+.try{margin:16px;border-radius:20px 20px 20px 5px;background:var(--them);color:var(--on-them);padding:14px 18px;font-weight:700;line-height:1.2;font-size:calc(20px*var(--size));letter-spacing:-.01em;overflow-wrap:break-word}
+.path{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:18px 16px 0;font-weight:650;font-size:14px}
+.path span{padding:7px 11px;border-radius:14px;background:var(--page)}
+.path svg{width:16px;height:16px;color:var(--soft)}
+.steps{counter-reset:n;display:grid;gap:14px;padding:18px}
+.steps p{display:flex;gap:14px;align-items:center;font-size:17px;line-height:1.35}
+.steps p::before{counter-increment:n;content:counter(n);width:34px;height:34px;border-radius:50%;background:var(--them);color:var(--on-them);display:grid;place-items:center;font-weight:800;flex:none}
+
+/* Sheets */
+dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:600px;max-height:88%;border-radius:32px 32px 0 0;background:var(--card);color:var(--ink);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column;animation:up .24s cubic-bezier(.2,.8,.3,1)}
+@keyframes up{from{transform:translateY(80px);opacity:0}}
+dialog::backdrop{background:#0009}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 16px 10px 24px;flex:none}
+.top h1{font-size:28px}
+.close{width:48px;border-radius:50%;background:var(--page);display:grid;place-items:center;flex:none}
+.body{overflow-y:auto;padding:4px 16px calc(24px + var(--bottom))}
+.body p{color:var(--soft);font-size:15px;padding-inline:8px}
+.body a{color:var(--ink);font-weight:650;display:inline-block;padding:12px 0}
+.find{position:relative;padding:2px 16px 10px;flex:none}
+.find svg{position:absolute;left:34px;top:15px;width:22px;height:22px;color:var(--soft)}
+.input{width:100%;min-height:54px;border:2px solid var(--edge);border-radius:20px;background:none;padding:8px 18px;font-size:17px}
+.find .input{padding-left:50px}
+.input:focus{outline:none;border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.option{width:100%;min-height:62px;display:flex;align-items:center;gap:14px;text-align:start;border-radius:20px;padding:8px 16px;font-size:19px;font-weight:650;outline-offset:-3px;cursor:pointer}
+.option span{flex:1;text-align:left}.option small{display:block;font-size:15px;font-weight:450;color:var(--soft);line-height:1.35}
+.option svg{visibility:hidden}
+[aria-pressed=true].option,.option:has(:checked){background:var(--them);color:var(--on-them)}
+[aria-pressed=true].option small,.option:has(:checked) small{color:inherit}
+[aria-pressed=true].option svg,.option:has(:checked) svg{visibility:visible}
+.option input{position:absolute;opacity:0;pointer-events:none}
+.option:has(:focus-visible){outline:3px solid var(--ink)}
+.key{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;margin-top:20px;align-items:center}
+.key label,.key p,.key b{grid-column:1/-1}.key label,.key b{font-weight:700;padding-inline:8px}
+.key b{grid-column:1}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:20px}
+@media(max-width:350px){.chip{padding:0 12px;font-size:15px;gap:6px}#flip svg{display:none}}
+@media(max-height:620px){:root{--navh:60px}.say p{font-size:calc(var(--fit,44px)*.7*var(--size))}#you footer{font-size:14px;min-height:34px}nav i{height:28px}nav button{gap:2px}#mic{width:88px;height:88px}#you{padding-top:52px}#them{padding-bottom:54px}.flip #them{padding-top:54px}}
+@media(max-height:460px){:root{--navh:50px}nav button{flex-direction:row}nav i{width:48px}#mic{width:68px;height:68px}#mic svg{width:30px;height:30px}#them{padding-block:calc(4px + var(--top)) 40px}#you{padding-block:38px 2px}.flip #them{padding-block:40px calc(4px + var(--top))}.say .name{font-size:36px}#you footer{min-height:22px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body>
+<body data-tab="talk">
 <canvas id="wave" aria-hidden="true"></canvas>
 <section class="half" id="them" aria-label="For the other person">
-<header><button class="lang" id="lang-others"></button><button class="lang pill" id="to-many"><span>Several phones</span></button></header>
+<header><button class="chip" id="lang-others"></button></header>
 <div class="say" id="say-others"></div>
 </section>
-<section id="phones" aria-label="Several phones">
-<header><button class="lang" id="lang-many"></button><button class="lang pill" id="to-one"><span></span></button></header>
-<div id="connect"></div><div id="one" hidden></div>
+<section id="one" aria-label="Conversation with connected phones">
+<header><button class="chip" id="lang-one"></button><button class="chip" id="people"></button></header>
+<div id="last"></div>
 </section>
-<main id="chat" tabindex="0" aria-label="Conversation"><p id="none">The conversation appears here once someone speaks.</p><ol id="log" role="log"></ol></main>
-<div id="bar">
-<button class="round" id="view"></button>
-<button id="mic"></button>
-<button class="round" id="open-settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
-</div>
+<main id="chat" tabindex="0" aria-label="Conversation">
+<header><h1>Chat</h1><button class="chip" id="clear"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Clear</span></button></header>
+<div id="none"><svg viewBox="0 0 120 84" aria-hidden="true"><path fill="var(--them)" d="M20 4h44a16 16 0 0 1 16 16v10a16 16 0 0 1-16 16H4V20A16 16 0 0 1 20 4z"/><path fill="var(--you)" d="M56 34h44a16 16 0 0 1 16 16v30H56a16 16 0 0 1-16-16V50a16 16 0 0 1 16-16z"/></svg>Nothing said yet.<br>Tap the microphone and start talking.</div>
+<ol id="log" role="log"></ol></main>
+<section class="page" id="phones" aria-label="Phones">
+<div class="hero"><svg id="art" viewBox="0 0 340 168" aria-hidden="true">
+<path d="M100 92c22-34 34 30 56 0s30-34 52 0 22 14 34 0" fill="none" stroke="#ffc62e" stroke-width="7" stroke-linecap="round"/>
+<g transform="rotate(-9 66 88)"><rect x="26" y="14" width="80" height="148" rx="17" fill="#17151c"/><rect x="33" y="21" width="66" height="134" rx="11" fill="#ffc62e"/><path d="M43 42h42M43 55h28" stroke="#17151c" stroke-width="7" stroke-linecap="round"/><path fill="#17151c" opacity=".16" d="M33 112c22-13 44 11 66-2v34a11 11 0 0 1-11 11H44a11 11 0 0 1-11-11z"/><circle cx="66" cy="126" r="12" fill="#17151c"/></g>
+<g transform="rotate(9 274 88)"><rect x="234" y="14" width="80" height="148" rx="17" fill="#17151c"/><rect x="241" y="21" width="66" height="134" rx="11" fill="#fff"/><path d="M251 42h30M251 55h42" stroke="#2239c4" stroke-width="7" stroke-linecap="round"/><path fill="#2239c4" opacity=".2" d="M241 112c22-13 44 11 66-2v34a11 11 0 0 1-11 11h-44a11 11 0 0 1-11-11z"/><circle cx="274" cy="126" r="12" fill="#17151c"/></g>
+<g fill="#fff"><circle cx="146" cy="34" r="12"/><rect x="146" y="28" width="9" height="36" rx="4.500"/><circle cx="194" cy="34" r="12"/><rect x="185" y="28" width="9" height="36" rx="4.500"/></g><g fill="#17151c"><circle cx="143" cy="34" r="4.500"/><circle cx="197" cy="34" r="4.500"/></g></svg>
+<h1 id="phones-title"></h1><p id="phones-text" role="status"></p><svg class="swell" viewBox="0 0 400 38" preserveAspectRatio="none" aria-hidden="true"><path opacity=".35" d="M0 22C50 2 90 6 140 16s90 12 140-2 80-10 120 4v20H0z"/><path d="M0 26c60-16 100-8 150 0s90 8 140-4 70-6 110 2v14H0z"/></svg></div>
+<div class="cards" id="connect"></div>
+</section>
+<section class="page" id="settings" aria-label="Settings">
+<div class="hero"><h1>Settings</h1>
+<div class="me"><span class="face" id="face" aria-hidden="true"></span><label for="name">Your name<input id="name" maxlength="30" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Add your name"></label></div>
+<p>Connected phones show it when you speak.</p><svg class="swell" viewBox="0 0 400 38" preserveAspectRatio="none" aria-hidden="true"><path opacity=".35" d="M0 22C50 2 90 6 140 16s90 12 140-2 80-10 120 4v20H0z"/><path d="M0 26c60-16 100-8 150 0s90 8 140-4 70-6 110 2v14H0z"/></svg></div>
+<div class="cards" id="options"></div>
+</section>
+<div id="bar"><button id="mic"></button></div>
 <section class="half" id="you" aria-label="For you">
-<header><button class="lang" id="lang-me"></button><button class="lang" id="flip"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.500L21 9M21 4v5h-5M20 13a8 8 0 0 1-14 4.500L3 15M3 20v-5h5"/></svg><span></span></button></header>
+<header><button class="chip" id="lang-me"></button><button class="chip" id="flip"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.500L21 9M21 4v5h-5M20 13a8 8 0 0 1-14 4.500L3 15M3 20v-5h5"/></svg><span></span></button></header>
 <div class="say" id="say-me"></div>
 <footer><span class="status" role="status"></span></footer>
 </section>
-<div id="dock"><span class="status"></span></div>
+<div id="dock"><span class="status" role="status"></span></div>
+<nav aria-label="Main"></nav>
 
-<dialog id="languages" aria-labelledby="languages-title">
-<div class="top"><h1 id="languages-title"></h1><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-<div style="padding:6px 24px 10px"><input id="search" type="search" placeholder="Search languages" aria-label="Search languages" autocomplete="off"></div>
-<div class="body" style="padding-inline:12px"><div id="list"></div><p id="list-note" style="padding:8px 14px"></p></div>
+<dialog id="picker" aria-labelledby="picker-title">
+<div class="top"><h1 id="picker-title" tabindex="-1" autofocus></h1><button class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="search" type="search" placeholder="Search" aria-label="Search" autocomplete="off"></div>
+<div class="body"><div id="list"></div><p id="list-note"></p></div>
 </dialog>
-
-<dialog id="settings" aria-labelledby="settings-title">
-<div class="top"><h1 id="settings-title">Settings</h1><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-<div class="body">
-<div id="native">
-<h2>Your name</h2>
-<label class="field">Others see it when you speak<input id="name" maxlength="30" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="Your phone's name"></label>
-<h2>Keys</h2>
-<p>Encrypted on this phone. Soniox is needed to listen and speak. Usage is billed to your own account.</p>
-<div id="keys"></div>
-<h2>Who translates</h2>
-<div id="services"></div>
-<h2>Voices</h2>
-<label class="field">The voice you hear<select id="myVoice"></select></label>
-<label class="field">The voice they hear<select id="theirVoice"></select></label>
-<label class="pick" style="margin-top:12px"><span>Use the loudspeaker for me too<small>When no earphones are connected. Otherwise you read the translation.</small></span><input type="checkbox" id="speakerForMe"></label>
-<label class="pick"><span>Share my Soniox account<small>Phones that connect to yours can use it if they have no key. You pay for their use.</small></span><input type="checkbox" id="lendKey"></label>
-<h2>Privacy</h2>
-<p id="privacy"></p>
-</div>
-<h2>Text size</h2>
-<div class="seg" id="sizes" role="group" aria-label="Text size"></div>
-<div class="actions"><button class="quiet" id="sample">Play a sample</button><button class="quiet" id="clear">Clear conversation</button><button class="quiet" id="stop">Stop and close notification</button></div>
-</div>
+<dialog id="translator" aria-labelledby="translator-title">
+<div class="top"><h1 id="translator-title" tabindex="-1" autofocus>Translator</h1><button class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="body"><div id="services" role="radiogroup" aria-labelledby="translator-title"></div><div id="keys"></div></div>
+</dialog>
+<dialog id="ask" aria-labelledby="ask-title">
+<div class="top"><h1 id="ask-title" tabindex="-1" autofocus></h1><button class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="body"><p id="ask-text"></p><div class="two"><button class="quiet" id="ask-no"></button><button class="solid" id="ask-yes"></button></div></div>
 </dialog>
 <script>
 {
@@ -173,26 +251,42 @@ const LANGUAGES = 'af sq ar az eu be bn bs bg ca zh hr cs da nl en et fi fr gl d
 const SIZES = [['Normal', 1], ['Large', 1.25], ['Huge', 1.5]];
 const NOTES = {translating: 'Translating', failed: 'This one could not be translated or spoken', late: 'Too late to say aloud', muted: 'Muted before it was spoken'};
 const KEYS = {soniox: ['Soniox', 'https://console.soniox.com'], claude: ['Claude', 'https://platform.claude.com'], openai: ['OpenAI', 'https://platform.openai.com']};
-const SERVICES = {soniox: ['Soniox', 'Fastest. Words are translated while people speak.'], 'soniox+claude': ['Claude', 'Uses earlier sentences for context. A little slower.'], 'soniox+openai': ['OpenAI', 'Uses earlier sentences for context. A little slower.']};
+const SERVICES = {soniox: ['Soniox', 'Fastest. Translates while people speak.'], 'soniox+claude': ['Claude', 'Uses earlier sentences for context. A little slower.'], 'soniox+openai': ['OpenAI', 'Uses earlier sentences for context. A little slower.']};
+const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
-  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
-  pause: '<svg viewBox="0 0 24 24"><path d="M8.500 6v12M15.500 6v12" stroke-width="3.500"/></svg>',
-  chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>',
-  split: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M5 12c3-3 4 3 7 0s4 3 7 0"/></svg>',
-  down: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  mic: icon('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+  pause: icon('<path d="M8.500 6v12M15.500 6v12" stroke-width="3.500"/>'),
+  chat: icon('<path d="M4 5h16v11H11l-5 4v-4H4z"/>'),
+  talk: icon('<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M5 12c3-3 4 3 7 0s4 3 7 0"/>'),
+  phones: icon('<rect x="3" y="4" width="8" height="15" rx="2"/><rect x="14" y="6" width="7" height="13" rx="2"/><path d="M6 16h2M17 16h1"/>'),
+  settings: icon('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/>'),
+  down: icon('<path d="m6 9 6 6 6-6"/>'), next: icon('<path d="m9 6 6 6-6 6"/>'), check: icon('<path d="m5 13 4 4L19 7"/>'),
+  ear: icon('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/>'),
+  speaker: icon('<path d="M4 9v6h4l5 4V5L8 9zM16.500 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/>'),
+  language: icon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 4 6 4 9s-1 6-4 9c-3-3-4-6-4-9s1-6 4-9z"/>'),
+  translate: icon('<path d="M4 6h10M9 4v2M12 6c-1 4-4 7-8 9M6 9c1 3 4 5 7 6M12 20l4-10 4 10M13.500 17h5"/>'),
+  key: icon('<circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3"/>'),
+  share: icon('<circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="m9 11 6-4M9 13l6 4"/>'),
+  play: icon('<path d="M7 5v14l12-7z"/>'), stop: icon('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
+  plus: icon('<path d="M12 5v14M5 12h14"/>'), wait: icon('<circle cx="12" cy="12" r="2"/><path d="M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>'),
+  name: icon('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
 };
+const TABS = {talk: 'Talk', chat: 'Chat', phones: 'Phones', settings: 'Settings'};
 
 const memory = (name, value) => {
   try { if (value === undefined) return localStorage.getItem(name); localStorage.setItem(name, value); } catch { return null; }
 };
-let set = {me: 'sk', others: 'lt', service: 'soniox', myVoice: 'Adrian', theirVoice: 'Adrian', speakerForMe: true, keys: {}, catalog: {}};
+let set = {me: 'sk', others: 'lt', service: 'soniox', myVoice: 'Adrian', theirVoice: 'Adrian', speakerForMe: true, name: '', lendKey: false, keys: {}, catalog: {}};
 let state = 'off', notice = '', earphones = false, live = [], level = 0, shownLevel = 0;
 let lines = new Map();
-let view = memory('view') || 'split', flipped = memory('flip') === '1', size = +memory('size') || 0;
+let tab = 'talk', flipped = memory('flip') === '1', size = +memory('size') || 0;
 let keyNotes = {};
-// Several phones: a mode of its own, next to the shared screen
-let many = memory('many') === '1', link = {state: 'off', people: [], problem: ''}, paired = null;
-const joined = () => many && (link.state === 'joined' || (link.state === 'hosting' && link.people.length > 0));
+// Other phones. `linkedAt` is how many sentences there were before they connected.
+let link = {state: 'off', people: [], problem: ''}, paired = null, linkedAt = 0;
+const joined = () => link.state === 'joined' || (link.state === 'hosting' && link.people.length > 0);
+const waiting = () => link.state !== 'off' && !joined();
+/** Changes a setting here and, in the app, for good. */
+const save = change => { Object.assign(set, change); tell('save', change); };
 
 // Names of languages, in the language itself and in English
 const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -206,6 +300,37 @@ function element(tag, className, text, lang) {
   if (lang) { e.lang = lang; e.dir = 'auto'; }
   return e;
 }
+
+// Navigation
+
+for (const [id, name] of Object.entries(TABS)) {
+  const b = element('button'), i = element('i');
+  b.id = 'tab-' + id; i.innerHTML = ICON[id]; b.append(i, element('span', '', name));
+  b.onclick = () => go(id);
+  document.querySelector('nav').append(b);
+}
+function go(to) {
+  if (to === tab) { if ($(to)) $(to).scrollTo({top: to === 'chat' ? 1e6 : 0, behavior: still.matches ? 'auto' : 'smooth'}); return; }
+  tab = to;
+  if (to === 'phones') tell('paired');
+  paint();
+  if (to === 'chat') $('chat').scrollTop = 1e6;
+}
+function paintTabs() {
+  const people = joined() ? link.people.length : 0, noKey = APP && set.keys && !set.keys.soniox && link.state !== 'joined';
+  for (const [id, name] of Object.entries(TABS)) {
+    const b = $('tab-' + id), badge = id === 'phones' && people ? String(people) : id === 'settings' && noKey ? '!' : '';
+    if (id === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    b.setAttribute('aria-label', name + (!badge ? '' : id === 'phones' ? `, ${people} connected` : ', a key is missing'));
+    const old = b.querySelector('b'); if (old) old.remove();
+    if (badge) b.firstChild.append(element('b', '', badge));
+  }
+}
+window.back = () => {
+  const d = document.querySelector('dialog[open]');
+  if (d) d.close(); else if (tab !== 'talk') go('talk'); else return false;
+  return true;
+};
 
 // Conversation
 
@@ -247,11 +372,11 @@ function paintChat() {
   if (stick) chat.scrollTop = chat.scrollHeight;
 }
 
-/** With several phones the whole screen shows the last sentence, in your language. */
+/** With connected phones the whole screen shows the last sentence, in your language. */
 function paintOne() {
-  const last = current().pop() || [...lines.values()].pop(), box = element('div');
-  document.body.classList.toggle('speaker-me', joined() && !!last && last.mine);
-  if (!last) box.append(element('p', 'who', 'Connected to ' + link.people.join(', ')), Object.assign(element('p', 'big', own(set.me), set.me)));
+  const last = current().pop() || [...lines.values()].slice(linkedAt).pop(), box = element('div');
+  document.body.classList.toggle('speaker-me', !!last && last.mine);
+  if (!last) box.append(element('p', 'who', 'Connected. Start talking in'), element('p', 'big', own(set.me), set.me));
   else {
     const mine = last.source === set.me || !last.translation;
     box.append(element('p', 'who', last.mine ? 'You' : last.from || own(last.source)));
@@ -261,94 +386,40 @@ function paintOne() {
     if (NOTES[last.status]) box.append(element('p', 'note', NOTES[last.status]));
   }
   const big = box.querySelector('.big'); big.style.setProperty('--fit', fit(big.textContent.length) + 'px');
-  $('one').replaceChildren(box);
-  if (last && last.status === 'live') $('one').scrollTop = 1e6;
+  $('last').replaceChildren(box);
+  if (last && last.status === 'live') $('last').scrollTop = 1e6;
   paintBars(); wake();
 }
-
-function button(className, text, run) { const b = element('button', className, text); b.onclick = run; return b; }
-function paintConnect() {
-  const box = $('connect'), add = (...e) => box.append(...e), scroll = $('phones').scrollTop;
-  box.replaceChildren();
-  if (!APP) {
-    add(element('h1', '', 'A phone and earphones for each person'), element('p', '', 'Everyone wears their own earphones and speaks into their own phone. Each phone listens only for its own person, so voices mix less.'),
-      element('p', '', 'Connecting needs the Android app. Here you can see what it looks like once connected.'), button('solid', 'Play a sample', startSample));
-    return;
-  }
-  if (link.state === 'joining' || link.state === 'hosting') {
-    const hosting = link.state === 'hosting';
-    add(element('h1', '', hosting ? 'Waiting for the other phones' : 'Connecting'),
-      element('p', '', hosting ? `On each other phone, open this app, choose Several phones and tap "${paired && paired.name || 'this phone'}".` : 'Keep both phones close together.'));
-    if (hosting) add(lendBox());
-    add(button('outline', 'Cancel', () => tell('stop')));
-    return;
-  }
-  add(element('h1', '', 'A phone and earphones for each person'));
-  if (link.problem) { const p = element('p', '', link.problem); p.setAttribute('role', 'alert'); p.style.fontWeight = 700; add(p); if (link.problem.includes('Settings')) add(button('outline', 'Open Settings', openSettings)); }
-  add(element('p', '', 'Each phone listens only for its own person, so voices mix less.'));
-  if (paired && !paired.allowed) { add(element('p', '', 'Android calls the needed permission "Nearby devices".'), button('solid', 'Allow Bluetooth', () => tell('paired'))); return; }
-  if (paired && !paired.on) { add(button('solid', 'Turn on Bluetooth', () => tell('bluetooth'))); return; }
-  const called = set.name || paired && paired.name;
-  if (called) add(element('p', '', `Others see you as "${called}".`), button('outline', set.name ? 'Change your name' : 'Add your name', () => { openSettings(); $('name').focus(); }));
-  add(element('h2', '', 'On one phone'), button('solid', 'Wait for the others', () => tell('host')), lendBox());
-  add(element('h2', '', 'On the other phones'));
-  const phones = paired ? paired.phones : [];
-  add(element('p', '', phones.length ? 'Tap the phone that is waiting:' : 'The phone that is waiting appears here once you have paired it.'));
-  for (const p of phones) add(button('outline', p.name, () => tell('join', {address: p.address})));
-  add(element('h2', '', 'Not in the list?'), element('p', '', 'Pair the two phones with each other once, in Android\'s Bluetooth settings.'), button('outline', 'Open Bluetooth settings', () => tell('bluetooth')),
-    element('h2', '', 'Keys, voices and text size'), button('outline', 'Open Settings', openSettings));
-  $('phones').scrollTop = scroll;
-}
-function lendBox() {
-  const l = element('label', 'pick'), input = element('input'), span = element('span', '', 'Share my Soniox account');
-  Object.assign(input, {type: 'checkbox', checked: !!set.lendKey});
-  input.onchange = () => { set.lendKey = input.checked; tell('save', {lendKey: set.lendKey}); };
-  span.append(element('small', '', 'Phones without a key can then use yours while connected. You pay for their use.'));
-  l.append(span, input); return l;
-}
-function setMany(on) {
-  stopSample(); notice = '';
-  if (state !== 'off' || link.state !== 'off') tell('stop');
-  many = on; memory('many', on ? 1 : 0); link = {state: 'off', people: [], problem: ''}; lines.clear(); tell('clear');
-  if (on) tell('paired');
-  paint(); $('phones').scrollTop = 0;
-}
-
 function paintTalk() {
-  if (joined() && view !== 'chat') return paintOne();
+  if (tab === 'talk' && joined()) return paintOne();
   document.body.classList.remove('speaker-me');
-  if (many && !joined()) return;
-  if (view === 'chat') paintChat();
-  else { paintHalf('others'); paintHalf('me'); }
+  if (tab === 'chat') paintChat();
+  else if (tab === 'talk') { paintHalf('others'); paintHalf('me'); }
 }
 
 function paint() {
   const on = state === 'listening' || state === 'connecting' || playing;
-  document.body.className = [view === 'chat' && 'chatting', many && 'many', joined() && 'joined', flipped && 'flip', on && 'on'].filter(Boolean).join(' ');
+  document.body.dataset.tab = tab;
+  for (const [name, yes] of [['joined', joined()], ['flip', flipped], ['on', on]]) document.body.classList.toggle(name, yes);
   document.documentElement.style.setProperty('--size', SIZES[size][1]);
   $('mic').innerHTML = on ? ICON.pause : ICON.mic;
   $('mic').setAttribute('aria-label', on ? 'Mute' : 'Listen');
-  $('view').innerHTML = view === 'chat' ? ICON.split : ICON.chat;
-  $('view').setAttribute('aria-label', view === 'chat' ? many ? 'Show the last sentence' : 'Show two halves' : 'Show the whole conversation');
   $('flip').lastChild.textContent = flipped ? 'Turn it back' : 'Turn their side';
-  $('connect').hidden = joined(); $('one').hidden = !joined();
-  if (many && !joined()) paintConnect();
-  $('to-one').firstChild.textContent = joined() ? 'Disconnect' : 'One phone';
-  $('lang-many').innerHTML = '<span></span>' + ICON.down; $('lang-many').firstChild.textContent = own(set.me);
-  $('lang-many').setAttribute('aria-label', 'Your language: ' + english(set.me));
-  for (const who of ['me', 'others']) {
-    $('lang-' + who).innerHTML = '<span></span>' + ICON.down;
-    $('lang-' + who).firstChild.textContent = own(set[who]);
-    $('lang-' + who).setAttribute('aria-label', (who === 'me' ? 'Your language: ' : 'Their language: ') + english(set[who]));
+  for (const [id, who] of [['me', 'me'], ['one', 'me'], ['others', 'others']]) {
+    const b = $('lang-' + id);
+    b.innerHTML = '<span></span>' + ICON.down;
+    b.firstChild.textContent = own(set[who]);
+    b.setAttribute('aria-label', (who === 'me' ? 'Your language: ' : 'Their language: ') + english(set[who]));
   }
-  const status = notice || (playing ? 'Sample conversation' : {
-    off: many && APP ? 'Tap to speak' : APP ? 'Tap to start' : 'Tap to play a sample', connecting: 'Connecting', muted: joined() ? 'Muted. Tap to speak, you still hear the others' : 'Muted, no sound is being sent',
-    listening: many && !earphones ? 'Listening. Connect earphones so voices do not mix' : earphones ? 'Listening. You hear it in your earphones' : set.speakerForMe ? 'Listening. No earphones, using the loudspeaker' : 'Listening. No earphones, read it here',
+  $('people').innerHTML = ICON.phones + '<span></span>'; $('people').lastChild.textContent = link.people.join(', ');
+  $('people').setAttribute('aria-label', 'Connected phones: ' + link.people.join(', '));
+  const status = notice || (playing ? 'Sample conversation' : waiting() ? 'Still connecting. Tap to see the phones' : {
+    off: APP ? 'Tap to start' : 'Tap to play a sample', connecting: 'Connecting', muted: joined() ? 'Muted. Tap to speak, you still hear the others' : 'Muted, no sound is being sent',
+    listening: joined() && !earphones ? 'Listening. Connect earphones so voices do not mix' : earphones ? 'Listening. You hear it in your earphones' : set.speakerForMe ? 'Listening. No earphones, using the loudspeaker' : 'Listening. No earphones, read it here',
   }[state]);
   document.querySelectorAll('.status').forEach(e => { if (e.textContent !== status) e.textContent = status; });
-  paintTalk();
-  paintBars();
-  wake();
+  $('clear').hidden = !lines.size;
+  paintTabs(); paintTalk(); paintPage(); paintBars(); wake();
 }
 
 // The wave between the halves
@@ -363,8 +434,9 @@ function draw(time) {
   shownLevel += ((active ? level : 0) - shownLevel) * .18;
   document.body.style.setProperty('--level', shownLevel.toFixed(3));
   const css = getComputedStyle(document.documentElement), color = n => css.getPropertyValue(n).trim();
-  const cover = many && view !== 'chat' && document.body.classList.contains('speaker-me');   // blue fills the screen while you speak
-  const goal = cover ? -90 : many && !joined() ? h + 90 : $('bar').getBoundingClientRect().top;
+  if (tab === 'phones' || tab === 'settings') return;   // these pages have their own background
+  const cover = document.body.classList.contains('speaker-me');   // blue fills the screen while you speak
+  const goal = cover ? -90 : $('bar').getBoundingClientRect().top;
   if (edge === null || still.matches || !joined()) edge = goal;
   edge += (goal - edge) * .14; if (Math.abs(goal - edge) < .5) edge = goal;
   const y = edge, t = active ? time / 1000 : 1.3, swell = 11 + shownLevel * 54;
@@ -377,133 +449,250 @@ function draw(time) {
     pen.lineTo(w, h); pen.closePath(); pen.fill();
   };
   pen.setTransform(dpr, 0, 0, dpr, 0, 0);
-  pen.fillStyle = color(view === 'chat' ? '--bg' : '--them'); pen.fillRect(0, 0, w, h);
+  pen.fillStyle = color(tab === 'chat' ? '--bg' : '--them'); pen.fillRect(0, 0, w, h);
   pen.fillStyle = color('--you');
   pen.globalAlpha = .28; curve(1.6, 1.7); pen.globalAlpha = .45; curve(3.1, 1.3); pen.globalAlpha = 1; curve(0, 1);
   if (active || shownLevel > .01 || edge !== goal) wake();
 }
 // Tells the phone which colour the clock and battery icons need on top of this page.
-const paintBars = () => tell('bars', {dark: view !== 'chat' && !document.body.classList.contains('speaker-me') || view === 'chat' && !matchMedia('(prefers-color-scheme:dark)').matches});
+const paintBars = () => tell('bars', {dark: tab === 'chat' ? !matchMedia('(prefers-color-scheme:dark)').matches : tab === 'settings' || tab === 'talk' && !document.body.classList.contains('speaker-me')});
 const wake = () => { if (!frame) frame = requestAnimationFrame(draw); };
 addEventListener('resize', wake);
-matchMedia('(prefers-color-scheme:dark)').addEventListener('change', wake);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => { wake(); paintBars(); });
 new MutationObserver(wake).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 
-// Languages
+// Sheets
 
-let choosing = 'me';
-const available = () => many && link.state !== 'off' ? [set.me, set.others] : APP ? (set.catalog.languages || LANGUAGES) : Object.keys(SAMPLE);
-function paintList() {
-  const wanted = $('search').value.trim().toLowerCase(), other = choosing === 'me' ? 'others' : 'me';
-  const found = available().map(c => [c, own(c), english(c)]).filter(l => !wanted || l.some(n => n.toLowerCase().includes(wanted)))
-    .sort((a, b) => a[2].localeCompare(b[2]));
-  $('list').replaceChildren(...found.map(([code, name, en]) => {
-    const b = element('button'); b.append(element('span', '', name, code), element('small', '', en));
-    b.setAttribute('aria-pressed', set[choosing] === code);
-    b.onclick = () => {
-      const change = {[choosing]: code};
-      if (code === set[other]) change[other] = set[choosing];   // swap
-      stopSample();
-      Object.assign(set, change); tell('save', change);
-      if (!APP) { memory('pair', set.me + ' ' + set.others); }
-      $('languages').close(); paint();
-    };
-    return b;
-  }));
-  $('list-note').textContent = !found.length ? 'No language found.' : APP ? '' : 'The sample comes in these languages. The app itself knows about 60.';
-}
-for (const who of ['me', 'others']) $('lang-' + who).onclick = () => {
-  chooseLanguage(who);
-};
-$('lang-many').onclick = () => chooseLanguage('me');
-function chooseLanguage(who) {
-  choosing = who; $('search').value = '';
-  $('languages-title').textContent = who === 'me' ? 'Your language' : 'Their language';
-  paintList(); $('languages').showModal(); $('languages-title').focus();
-}
-$('search').oninput = paintList;
-
-// Settings
-
-function paintSettings() {
-  $('native').hidden = !APP; $('stop').hidden = !APP || state === 'off';
-  $('keys').replaceChildren(...Object.entries(KEYS).filter(([k]) => k === 'soniox' || set.service === 'soniox+' + k || set.keys[k]).map(([k, [name, link]]) => {
-    const has = set.keys[k], box = element('div', 'field'), label = element('label', '', name + (has ? ' key saved' : ' key'));
-    label.htmlFor = 'key-' + k;
-    const row = element('div', 'row'), button = element('button', has ? 'quiet' : 'solid', has ? 'Remove' : 'Save');
-    const input = element('input'); Object.assign(input, {id: 'key-' + k, type: 'password', autocomplete: 'off', placeholder: has ? 'Saved' : 'Paste it here', disabled: has});
-    button.onclick = () => {
-      if (!has && !input.value.trim()) return input.focus();
-      keyNotes[k] = has ? '' : 'Checking'; tell('key', {name: k, value: has ? '' : input.value}); input.value = '';
-    };
-    row.append(input, button); box.append(label, row);
-    if (keyNotes[k]) box.append(element('p', '', keyNotes[k]));
-    if (!has) { const p = element('p'), a = element('a', '', 'Get a key from ' + name); a.href = link; p.append(a); box.append(p); }
-    return box;
-  }));
-  $('services').replaceChildren(...Object.entries(SERVICES).map(([id, [name, about]]) => {
-    const l = element('label', 'pick'), span = element('span', '', name), r = element('input');
-    Object.assign(r, {type: 'radio', name: 'service', checked: set.service === id, id: 'service-' + id});
-    r.onchange = () => { set.service = id; tell('save', {service: id}); paintSettings(); };
-    span.append(element('small', '', about)); l.append(r, span); return l;
-  }));
-  for (const id of ['myVoice', 'theirVoice']) {
-    const voices = [...new Set([set[id], ...(set.catalog.voices || ['Adrian'])])];
-    $(id).replaceChildren(...voices.map(v => { const o = element('option', '', v); o.value = v; o.selected = v === set[id]; return o; }));
-  }
-  $('speakerForMe').checked = set.speakerForMe; $('lendKey').checked = !!set.lendKey;
-  if (document.activeElement !== $('name')) $('name').value = set.name || '';
-  const text = {'soniox+claude': ' The text also goes to Anthropic.', 'soniox+openai': ' The text also goes to OpenAI.'}[set.service] || '';
-  $('privacy').textContent = 'While listening, sound around you is sent to Soniox.' + text + ' The app keeps the conversation only until it closes. Tell people you are using it.';
-  $('sizes').replaceChildren(...SIZES.map(([name], i) => {
-    const b = element('button', '', name); b.setAttribute('aria-pressed', i === size);
-    b.onclick = () => { size = i; memory('size', i); paint(); paintSettings(); }; return b;
-  }));
-}
-const openSettings = () => { paintSettings(); if (!$('settings').open) $('settings').showModal(); };
-$('open-settings').onclick = openSettings;
-for (const id of ['myVoice', 'theirVoice']) $(id).onchange = e => { set[id] = e.target.value; tell('save', {[id]: set[id]}); };
-$('name').onchange = e => { set.name = e.target.value.trim(); tell('save', {name: set.name}); };
-$('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
-$('speakerForMe').onchange = e => { set.speakerForMe = e.target.checked; tell('save', {speakerForMe: set.speakerForMe}); };
-$('lendKey').onchange = e => { set.lendKey = e.target.checked; tell('save', {lendKey: set.lendKey}); };
-$('clear').onclick = () => { stopSample(); lines.clear(); tell('clear'); $('settings').close(); paint(); };
-$('stop').onclick = () => { tell('stop'); $('settings').close(); };
-$('sample').onclick = () => { $('settings').close(); if (state !== 'off') tell('mute'); startSample(); };
 document.querySelectorAll('dialog').forEach(d => {
   d.querySelector('.close').onclick = () => d.close();
   d.onclick = e => { if (e.target === d) d.close(); };
 });
+/** Items are [id, name, small text, language of the name]. */
+function choose(title, items, chosen, note, picked) {
+  const paintList = () => {
+    const wanted = $('search').value.trim().toLowerCase();
+    const found = items.filter(i => !wanted || (i[1] + ' ' + (i[2] || '')).toLowerCase().includes(wanted));
+    $('list').replaceChildren(...found.map(([id, name, small, lang]) => {
+      const b = element('button', 'option'), span = element('span', '', name, lang);
+      if (small) { const s = element('small', '', small); s.lang = 'en'; span.append(s); }
+      b.append(span); b.insertAdjacentHTML('beforeend', ICON.check);
+      b.setAttribute('aria-pressed', id === chosen);
+      b.onclick = () => { $('picker').close(); picked(id); paint(); };
+      return b;
+    }));
+    $('list-note').textContent = found.length ? note : 'Nothing found.';
+  };
+  $('picker-title').textContent = title; $('search').value = ''; $('search').oninput = paintList;
+  $('search').parentNode.hidden = items.length < 9;
+  paintList(); $('picker').showModal(); $('list').parentNode.scrollTop = 0;
+}
+function chooseLanguage(who) {
+  const other = who === 'me' ? 'others' : 'me';
+  const codes = link.state !== 'off' && APP ? [set.me, set.others] : APP ? (set.catalog.languages || LANGUAGES) : Object.keys(SAMPLE);
+  const items = codes.map(c => [c, own(c), english(c), c]).sort((a, b) => a[2].localeCompare(b[2]));
+  choose(who === 'me' ? 'Your language' : 'Their language', items, set[who], !APP ? 'The sample comes in these languages. The app itself knows about 60.' : link.state !== 'off' ? 'Connected phones share these two languages.' : '', code => {
+    const change = {[who]: code};
+    if (code === set[other]) change[other] = set[who];   // swap
+    stopSample(); save(change);
+    if (!APP) memory('pair', set.me + ' ' + set.others);
+  });
+}
+$('lang-me').onclick = $('lang-one').onclick = () => chooseLanguage('me');
+$('lang-others').onclick = () => chooseLanguage('others');
+function chooseVoice(which, title) {
+  const voices = [...new Set([set[which], ...(set.catalog.voices || ['Adrian'])])];
+  choose(title, voices.map(v => [v, v]), set[which], set.catalog.voices ? '' : 'More voices appear here once your Soniox key is saved.', v => save({[which]: v}));
+}
+function ask(title, text, no, yes, run) {
+  $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-no').textContent = no; $('ask-yes').textContent = yes;
+  $('ask-no').onclick = () => $('ask').close();
+  $('ask-yes').onclick = () => { $('ask').close(); run(); };
+  $('ask').showModal();
+}
+function openTranslator() { paintTranslator(); if (!$('translator').open) $('translator').showModal(); }
+function paintTranslator() {
+  const focus = document.activeElement && document.activeElement.id;
+  $('services').replaceChildren(...Object.entries(SERVICES).map(([id, [name, about]]) => {
+    const l = element('label', 'option'), span = element('span', '', name), r = element('input');
+    Object.assign(r, {type: 'radio', name: 'service', checked: set.service === id, id: 'service-' + id});
+    r.onchange = () => { save({service: id}); paintTranslator(); paint(); };
+    span.append(element('small', '', about)); l.append(r, span); l.insertAdjacentHTML('beforeend', ICON.check); return l;
+  }));
+  const intro = element('p', '', APP ? 'Keys are encrypted on this phone. What you use is billed to your own accounts.' : 'You add your keys in the Android app, not on this page.');
+  intro.style.marginTop = '18px';
+  $('keys').replaceChildren(intro, ...Object.entries(KEYS).filter(([k]) => APP && (k === 'soniox' || set.service === 'soniox+' + k || set.keys[k])).map(([k, [name, url]]) => {
+    const has = set.keys[k], box = element('div', 'key'), button = element('button', has ? 'quiet' : 'solid', has ? 'Remove' : 'Save');
+    button.setAttribute('aria-label', button.textContent + ' ' + name + ' key'); button.id = 'key-button-' + k;
+    const input = element('input', 'input'); Object.assign(input, {id: 'key-' + k, type: 'password', autocomplete: 'off', placeholder: 'Paste it here'});
+    const send = value => { keyNotes[k] = value ? 'Checking' : ''; tell('key', {name: k, value}); input.value = ''; };
+    button.onclick = () => has ? ask(`Remove the ${name} key?`, 'You will need to paste it again to use ' + name + '.', 'Keep it', 'Remove', () => send('')) : input.value.trim() ? send(input.value) : input.focus();
+    if (has) box.append(element('b', '', name + ' key saved'), button);
+    else { const label = element('label', '', name + ' key'); label.htmlFor = input.id; box.append(label, input, button); }
+    if (keyNotes[k]) { const p = element('p', '', keyNotes[k]); p.setAttribute('role', 'status'); box.append(p); }
+    if (!has) { const p = element('p'), a = element('a', '', 'Get a key from ' + name); a.href = url; p.append(a); box.append(p); }
+    return box;
+  }));
+  if (focus && $(focus) && $('translator').contains($(focus))) $(focus).focus();
+}
+
+// Phones and Settings
+
+/** A line in a card: opens something, or switches something on and off. */
+function row(id, look, picture, title, small, more = {}) {
+  const r = element(more.toggle ? 'label' : 'button', 'row'), disc = element('span', 'disc ' + look), t = element('span', 't', title);
+  disc.innerHTML = ICON[picture];
+  if (small) t.append(element('small', '', small));
+  r.append(disc, t);
+  if (more.toggle) {
+    const input = element('input', 'switch');
+    Object.assign(input, {type: 'checkbox', id, checked: !!set[more.toggle]}); input.setAttribute('role', 'switch');
+    input.onchange = () => { save({[more.toggle]: input.checked}); painted[tab] = signature(); };
+    r.append(input);
+  } else {
+    r.id = id; r.onclick = more.run;
+    if (more.value) r.append(element('span', 'v' + (more.todo ? ' todo' : ''), more.value));
+    if (!more.plain) r.insertAdjacentHTML('beforeend', ICON.next);
+  }
+  return r;
+}
+const card = (...inside) => { const c = element('div', 'card'); c.append(...inside); return c; };
+const heading = text => element('h2', '', text);
+function button(id, className, text, run, picture) {
+  const b = element('button', className); b.id = id; b.onclick = run;
+  if (picture) b.innerHTML = ICON[picture];
+  b.append(text); return b;
+}
+const lendRow = () => row('lend-' + tab, '', 'share', 'Share my Soniox account', 'Connected phones without a key can use yours. You pay for their use.', {toggle: 'lendKey'});
+
+// Rebuilding a page would interrupt a switch or lose the focus, so it only happens when something changed.
+const painted = {}, signature = () => JSON.stringify([set, link, paired, size, state === 'off', playing]);
+function paintPage() {
+  const box = tab === 'phones' ? $('connect') : tab === 'settings' ? $('options') : null;
+  if (!box || painted[tab] === signature()) return;
+  painted[tab] = signature();
+  const focus = box.contains(document.activeElement) && document.activeElement.id;
+  const parts = [], add = (...more) => parts.push(...more);
+  (tab === 'phones' ? phonesPage : settingsPage)(add);
+  box.replaceChildren(...parts);
+  if (focus && $(focus)) $(focus).focus({preventScroll: true});
+}
+
+function phonesPage(add) {
+  const say = (title, text) => { $('phones-title').textContent = title; $('phones-text').textContent = text; };
+  const person = (name, small, mine) => {
+    const r = element('div', 'row'), t = element('span', 't', name); t.append(element('small', '', small));
+    r.append(element('span', 'face' + (mine ? ' mine' : ''), name.charAt(0).toUpperCase()), t); return r;
+  };
+  if (joined()) {
+    say(link.people.length > 1 ? `${link.people.length} phones connected` : 'Connected', 'Everyone taps the microphone on their own phone to speak.');
+    add(heading('In this conversation'), card(person(set.name || paired && paired.name || 'You', 'This phone', true), ...link.people.map(n => person(n, 'Connected'))));
+    const s = element('div', 'stack'); s.style.marginTop = '16px';
+    s.append(button('to-talk', 'solid wide', 'Go to the conversation', () => go('talk')), button('leave', 'quiet wide', 'Disconnect', () => { stopSample(); tell('stop'); link = {state: 'off', people: [], problem: ''}; paint(); }));
+    add(s);
+    if (APP && link.state === 'hosting') add(card(lendRow()));
+    return;
+  }
+  if (waiting()) {
+    const hosting = link.state === 'hosting';
+    say(hosting ? 'Waiting for the other phones' : 'Connecting', hosting ? 'Keep this phone close to them.' : 'Keep both phones close together.');
+    if (hosting) {
+      const steps = element('div', 'steps');
+      for (const t of ['Open this app on the other phone', 'Tap Phones at the bottom', `Tap "${paired && paired.name || 'this phone'}"`]) { const p = element('p'); p.append(element('span', '', t)); steps.append(p); }
+      add(heading('On each other phone'), card(steps));
+    }
+    const s = element('div', 'stack'); s.style.margin = '16px 0'; s.append(button('cancel', 'quiet wide', 'Cancel', () => tell('stop'))); add(s);
+    if (hosting) add(card(lendRow()));
+    return;
+  }
+  say('A phone and earphones for each person', 'Each phone listens only for its own person, so voices mix less.');
+  const warn = (title, text, action, run) => {
+    const w = element('div', 'warn'); w.setAttribute('role', 'alert');
+    w.append(element('strong', '', title), element('span', '', text)); if (action) w.append(button('fix', 'solid', action, run)); add(w);
+  };
+  if (!APP) {
+    warn('Connecting needs the Android app', 'Here you can see what a connected conversation looks like.', 'Play a sample', () => startSample(true));
+    return;
+  }
+  if (link.problem) warn('Not connected', link.problem, link.problem.includes('Settings') && 'Open Translator', openTranslator);
+  if (paired && !paired.allowed) return warn('Allow Bluetooth', 'Android calls this permission "Nearby devices". It is only used to connect phones.', 'Allow', () => tell('paired', {ask: true}));
+  if (paired && !paired.on) return warn('Bluetooth is off', 'Turn it on to connect phones.', 'Turn on Bluetooth', () => tell('bluetooth'));
+  add(heading('Start on one phone'), card(row('host', '', 'wait', 'Wait for the others', 'The other phones then connect to this one', {run: () => tell('host')})));
+  const phones = paired ? paired.phones : [];
+  add(heading(phones.length ? 'Or join the phone that is waiting' : 'Or join a phone'), card(...phones.map((p, i) => row('join-' + i, 'y', 'phones', p.name, '', {run: () => tell('join', {address: p.address})})),
+    row('pair', 'k', 'plus', 'Pair a new phone', 'Needed once for each phone, in Android\'s Bluetooth settings', {run: () => tell('bluetooth')})));
+  add(heading('Before you connect'), card(
+    row('my-name', 'y', 'name', 'Your name', 'Shown above what you say', {value: set.name || 'Add', todo: !set.name, run: () => { go('settings'); $('settings').scrollTop = 0; $('name').focus(); }}), lendRow()));
+}
+
+function settingsPage(add) {
+  const needed = ['soniox', ...set.service.split('+').slice(1)], missing = needed.filter(k => !set.keys[k]);
+  if (APP && missing.length) {
+    const w = element('div', 'warn'), names = missing.map(k => KEYS[k][0]).join(' and ');
+    w.append(element('strong', '', `Add your ${names} key`), element('span', '', 'The app needs it to ' + (missing[0] === 'soniox' ? 'listen, translate and speak.' : 'translate with ' + names + '.')), button('add-key', 'solid', 'Add key', openTranslator)); add(w);
+  }
+  add(heading('Languages and voices'), card(
+    row('set-me', '', 'language', 'Your language', '', {value: own(set.me), run: () => chooseLanguage('me')}),
+    row('set-others', 'y', 'language', 'Their language', '', {value: own(set.others), run: () => chooseLanguage('others')}),
+    row('voice-me', '', 'ear', 'Voice you hear', '', {value: set.myVoice, run: () => chooseVoice('myVoice', 'Voice you hear')}),
+    row('voice-others', 'y', 'speaker', 'Voice they hear', '', {value: set.theirVoice, run: () => chooseVoice('theirVoice', 'Voice they hear')}),
+    row('loud', 'k', 'speaker', 'Loudspeaker for me too', 'When no earphones are connected. Off means you read it.', {toggle: 'speakerForMe'})));
+  add(heading('Translation'), card(
+    row('open-translator', '', 'translate', 'Translator', '', {value: SERVICES[set.service][0], run: openTranslator}),
+    row('open-keys', 'k', 'key', 'Keys', 'Encrypted on this phone', {value: !APP ? 'In the app' : missing.length ? 'Add' : 'Saved', todo: APP && missing.length > 0, run: openTranslator})));
+  const sizes = element('div', 'seg'); sizes.setAttribute('role', 'group'); sizes.setAttribute('aria-label', 'Text size');
+  sizes.append(...SIZES.map(([name], i) => {
+    const b = button('size-' + i, '', '', () => { size = i; memory('size', i); paint(); }), a = element('i', '', 'Aa');
+    a.style.fontSize = 17 + i * 5 + 'px'; a.setAttribute('aria-hidden', 'true'); b.append(a, name); b.setAttribute('aria-pressed', i === size); return b;
+  }));
+  add(heading('Text size'), card(element('p', 'try', SAMPLE[set.me] ? SAMPLE[set.me][0] : own(set.me), set.me), sizes));
+  add(heading('Several phones'), card(lendRow()));
+  const helper = {'soniox+claude': 'Anthropic', 'soniox+openai': 'OpenAI'}[set.service], path = element('div', 'path');
+  ['Microphone', 'Soniox', helper, 'Earphones'].filter(Boolean).forEach((n, i) => { if (i) path.insertAdjacentHTML('beforeend', ICON.next); path.append(element('span', '', n)); });
+  add(heading('Privacy'), card(path, element('p', 'text', 'While listening, sound around you is sent to Soniox.' + (helper ? ` The text also goes to ${helper}.` : '') + ' The app keeps the conversation only until it closes. Tell people you are using it.')));
+  add(heading('Try it'), card(row('sample', 'y', 'play', 'Play a sample', 'See a conversation without a key', {run: () => { if (state !== 'off') tell('mute'); startSample(); }}),
+    ...(APP && state !== 'off' ? [row('stop', 'k', 'stop', 'Stop the app', joined() ? 'Disconnects the phones and closes the notification' : 'Closes the notification too', {plain: true, run: () => tell('stop')})] : [])));
+}
+function paintName() {
+  if (document.activeElement !== $('name')) $('name').value = set.name || '';
+  const letter = $('name').value.trim().charAt(0).toUpperCase();
+  if (letter) $('face').textContent = letter; else $('face').innerHTML = ICON.name;
+}
+$('name').oninput = paintName;
+$('name').onchange = e => { save({name: e.target.value.trim()}); paint(); };
+$('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } };
 
 // Controls
 
 $('mic').onclick = () => {
   notice = '';
   if (playing) { stopSample(); return paint(); }
-  if (!APP) return startSample();
+  if (!APP) return startSample(joined());
+  if (waiting()) return go('phones');
   if (state === 'listening' || state === 'connecting') return tell('mute');
-  if (set.keys && !set.keys.soniox && link.state !== 'joined') { keyNotes.soniox = 'Add this key to start, or play a sample below.'; return openSettings(); }
+  if (set.keys && !set.keys.soniox && link.state !== 'joined') { keyNotes.soniox = 'Add this key to start. To look around first, play the sample in Settings.'; return openTranslator(); }
   tell('listen');
 };
-$('view').onclick = () => { view = view === 'chat' ? 'split' : 'chat'; memory('view', view); paint(); $('chat').scrollTop = 1e6; };
-$('to-many').onclick = () => setMany(true);
-$('to-one').onclick = () => { if (!joined()) return setMany(false); stopSample(); tell('stop'); link = {state: 'off', people: [], problem: ''}; paint(); };
+$('people').onclick = () => go('phones');
+$('clear').onclick = () => ask('Clear the conversation?', 'It cannot be brought back.', 'Keep it', 'Clear', () => { stopSample(); lines.clear(); linkedAt = 0; tell('clear'); paint(); });
 $('flip').onclick = () => { flipped = !flipped; memory('flip', flipped ? 1 : 0);
   const hint = notice = flipped ? 'The yellow half now faces the person opposite you. Lay the phone between you.' : 'Both halves face you again.';
   paint();
   setTimeout(() => { if (notice === hint) { notice = ''; paint(); } }, 6000);
 };
-window.back = () => { const d = document.querySelector('dialog[open]'); if (d) d.close(); return !!d; };
 
 // Messages from the app
 
+function onPhones(next) {
+  const was = joined(), before = link.state;
+  link = next;
+  if (!was && joined()) { if (before !== 'off') linkedAt = lines.size; if (tab === 'phones') go('talk'); }
+  else if (was && !joined() && (next.state !== 'off' || next.problem) && tab !== 'settings') go('phones');
+  if (tab === 'phones' && next.state === 'off') tell('paired');
+}
 window.receive = m => {
   if (m.type === 'hello' || m.type === 'settings') { const {type, lines: l, live: v, earphones: e, ...rest} = m; set = {...set, ...rest}; if (type === 'hello') { earphones = e; live = v; lines = new Map(l.map(x => [x.id, x])); } }
   else if (m.type === 'state') { if (playing && m.state !== 'off' && m.state !== 'muted') stopSample(); state = m.state; notice = m.notice; if (state !== 'listening') level = 0; }
-  else if (m.type === 'phones') {
-    link = m; if (m.state !== 'off' && !many) { many = true; memory('many', 1); }
-    if (many && m.state === 'off') tell('paired');
-  }
+  else if (m.type === 'phones') onPhones(m);
   else if (m.type === 'paired') paired = m;
   else if (m.type === 'pair') { set.me = m.me; set.others = m.others; }
   else if (m.type === 'earphones') earphones = m.on;
@@ -513,12 +702,12 @@ window.receive = m => {
   }
   else if (m.type === 'level') { level = m.level; return; }
   else if (m.type === 'live') { live = m.live; return paintTalk(); }
-  else if (m.type === 'line') { if (playing) return; lines.set(m.line.id, m.line); return paintTalk(); }
-  else if (m.type === 'clear') lines.clear();
+  else if (m.type === 'line') { if (playing) return; lines.set(m.line.id, m.line); $('clear').hidden = false; return paintTalk(); }
+  else if (m.type === 'clear') { lines.clear(); linkedAt = 0; }
   else if (m.type === 'key') keyNotes[m.name] = m.problem || (set.keys[m.name] ? 'Saved' : 'Removed');
   // Repainting would wipe a key that is being typed.
-  if ($('settings').open && (m.type === 'settings' || m.type === 'key') && ![...document.querySelectorAll('#keys input')].some(i => i.value)) paintSettings();
-  paint();
+  if ($('translator').open && (m.type === 'settings' || m.type === 'key') && ![...document.querySelectorAll('#keys input')].some(i => i.value)) paintTranslator();
+  paintName(); paint();
 };
 
 // The sample
@@ -534,12 +723,12 @@ const SAMPLE = {
   es: ['¡Buenas noches! Pase, por favor.', 'Gracias por la invitación. ¡Qué bien huele!', 'La cena está lista. ¿Ha probado alguna vez los cepelinai?', 'Todavía no, pero me encantaría.'],
 };
 let playing = false, timers = [], before = null;
-function startSample() {
+function startSample(phones) {
   stopSample();
-  before = {lines, me: set.me, others: set.others, link};
-  if (many) link = {state: 'joined', people: ['Ona'], problem: ''};
+  before = {lines, me: set.me, others: set.others, link, linkedAt};
+  if (phones) link = {state: 'joined', people: ['Ona'], problem: ''};
   if (!SAMPLE[set.me] || !SAMPLE[set.others]) Object.assign(set, {me: 'sk', others: 'lt'});
-  lines = new Map(); live = []; playing = true; notice = ''; paint();
+  tab = 'talk'; lines = new Map(); linkedAt = 0; live = []; playing = true; notice = ''; paint();
   const at = (ms, run) => timers.push(setTimeout(run, ms));
   let clock = 500;
   for (let i = 0; i < 4; i++) {
@@ -559,9 +748,9 @@ function startSample() {
 }
 function stopSample() {
   timers.forEach(clearTimeout); timers = [];
-  if (APP && before) { lines = before.lines; set.me = before.me; set.others = before.others; link = before.link; before = null; }
+  if (APP && before) { lines = before.lines; set.me = before.me; set.others = before.others; link = before.link; linkedAt = before.linkedAt; before = null; }
   if (playing) { live = []; level = 0; }
-  if (!APP && many) link = {state: 'off', people: [], problem: ''};
+  if (!APP) link = {state: 'off', people: [], problem: ''};
   playing = false; if (notice === 'End of the sample') notice = '';
 }
 
@@ -569,7 +758,7 @@ if (!APP) {
   const pair = (memory('pair') || '').split(' ');
   if (pair.length === 2 && pair.every(c => SAMPLE[c]) && pair[0] !== pair[1]) [set.me, set.others] = pair;
 }
-paint();
+paintName(); paint();
 tell('ready');
 }
 </script>

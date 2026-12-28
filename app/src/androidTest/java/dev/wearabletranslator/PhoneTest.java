@@ -73,7 +73,7 @@ public class PhoneTest {
         waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
         waitForPage("getComputedStyle(document.documentElement).getPropertyValue('--top') !== '0px'", "true");
         String halves = "[...document.querySelectorAll('.half')].map(h => Math.round(h.getBoundingClientRect().height))";
-        assertEquals("true", page("(h => Math.abs(h[0] - h[1]) <= 1 && Math.abs(h[0] + h[1] - innerHeight) <= 1)(" + halves + ")"));
+        assertEquals("true", page("(h => Math.abs(h[0] - h[1]) <= 1 && Math.abs(h[0] + h[1] + document.querySelector('nav').offsetHeight - innerHeight) <= 1)(" + halves + ")"));
         double page = Double.parseDouble(page("innerHeight * devicePixelRatio"));
         assertEquals("the page fills the screen", activity.getWindow().getDecorView().getHeight(), page, 4);
     }
@@ -90,16 +90,15 @@ public class PhoneTest {
     @Test public void otherPhonesCanBeAwaited() throws Exception {
         waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
         new Store(context).saveKey("soniox", "not a real key");
-        page("document.getElementById('to-many').click()");
+        page("document.getElementById('tab-phones').click()");
         try {
-            waitForPage("document.getElementById('connect').innerText", "A phone and earphones");
-            Thread.sleep(1000);  // leaving the other mode stops the service first
+            waitForPage("document.getElementById('phones').innerText", "A phone and earphones");
             page("Android.send('host', '{}')");
-            waitForPage("/Waiting for the other phones|Turn on Bluetooth/.test(document.getElementById('connect').innerText)", "true");
+            waitForPage("/Waiting for the other phones|Turn on Bluetooth/.test(document.getElementById('phones').innerText)", "true");
             page("Android.send('stop', '{}')");
-            waitForPage("document.getElementById('connect').innerText", "A phone and earphones");
+            waitForPage("document.getElementById('phones').innerText", "A phone and earphones");
         } finally {
-            page("document.getElementById('to-one').click()");
+            page("document.getElementById('tab-talk').click()");
         }
         waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
     }

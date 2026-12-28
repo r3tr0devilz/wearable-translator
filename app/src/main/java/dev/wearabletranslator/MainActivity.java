@@ -209,7 +209,7 @@ public final class MainActivity extends Activity {
                     .putExtra("address", message.optString("address")));
             case "paired" -> {
                 pairedWanted = true;
-                if (Build.VERSION.SDK_INT >= 31 && !bluetoothAllowed()) {
+                if (message.optBoolean("ask") && Build.VERSION.SDK_INT >= 31 && !bluetoothAllowed()) {
                     requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, 2);
                 } else {
                     sendPaired();

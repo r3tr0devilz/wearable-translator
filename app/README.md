@@ -28,8 +28,10 @@ Android then refuses to install over the old one, so uninstall it first and ente
   Mute and Stop.
 - **Turn their side:** turns the yellow half upside down, so someone sitting opposite you can read
   it while the phone lies between you. Tap "Turn it back" to undo it.
-- **Speech bubble:** the whole conversation as a chat.
-- **Settings:** keys, who translates (Soniox, Claude or OpenAI), voices and text size.
+- **Chat:** the whole conversation, and a button to clear it.
+- **Phones:** connects several phones, one for each person.
+- **Settings:** your name, languages, voices, who translates (Soniox, Claude or OpenAI), keys and
+  text size.
 
 Best results come from holding the phone or laying it on the table. A pocket muffles the mic.
 
@@ -39,7 +41,7 @@ With a phone and earphones for each person, voices mix less: each phone listens 
 person's language, and translations go to the earphones instead of the loudspeaker.
 
 1. Pair the phones with each other once, in Android's Bluetooth settings.
-2. In the app, tap **Several phones** on every phone.
+2. In the app, tap **Phones** at the bottom on every phone.
 3. On one phone, tap **Wait for the others**. On the others, tap that phone's name.
 4. To see who said what, everyone can enter **Your name** in Settings. Otherwise the phone's name is
    shown.
