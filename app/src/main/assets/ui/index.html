@@ -27,6 +27,7 @@ svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .flip #them{transform:rotate(180deg);padding:78px 24px 12px}
 .half header{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .lang{display:flex;align-items:center;gap:6px;font-weight:600;font-size:17px;padding:0 14px;margin-left:-14px;border-radius:24px}
+.lang span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#flip{margin:0;border:2px solid #fff8;font-size:15px;flex:none}
 .lang svg{width:18px;height:18px}
 .lang:active,.icon:active{background:#0002}
 .icon{width:48px;display:grid;place-items:center;border-radius:50%}
@@ -90,7 +91,7 @@ input:not([type=checkbox],[type=radio]),select{width:100%;min-height:52px;border
 <body>
 <canvas id="wave" aria-hidden="true"></canvas>
 <section class="half" id="them" aria-label="For the other person">
-<header><button class="lang" id="lang-others"></button><button class="icon" id="flip" aria-label="Turn this half around"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.500L21 9M21 4v5h-5M20 13a8 8 0 0 1-14 4.500L3 15M3 20v-5h5"/></svg></button></header>
+<header><button class="lang" id="lang-others"></button></header>
 <div class="say" id="say-others"></div>
 </section>
 <main id="chat" tabindex="0" aria-label="Conversation"><p id="none">The conversation appears here once someone speaks.</p><ol id="log" role="log"></ol></main>
@@ -100,7 +101,7 @@ input:not([type=checkbox],[type=radio]),select{width:100%;min-height:52px;border
 <button class="round" id="open-settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
 </div>
 <section class="half" id="you" aria-label="For you">
-<header><button class="lang" id="lang-me"></button></header>
+<header><button class="lang" id="lang-me"></button><button class="lang" id="flip"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.500L21 9M21 4v5h-5M20 13a8 8 0 0 1-14 4.500L3 15M3 20v-5h5"/></svg><span></span></button></header>
 <div class="say" id="say-me"></div>
 <footer><span class="status" role="status"></span></footer>
 </section>
@@ -225,7 +226,7 @@ function paint() {
   $('mic').setAttribute('aria-label', on ? 'Mute' : 'Listen');
   $('view').innerHTML = view === 'chat' ? ICON.split : ICON.chat;
   $('view').setAttribute('aria-label', view === 'chat' ? 'Show two halves' : 'Show the whole conversation');
-  $('flip').setAttribute('aria-pressed', 'false');
+  $('flip').lastChild.textContent = flipped ? 'Turn it back' : 'Turn their side';
   for (const who of ['me', 'others']) {
     $('lang-' + who).innerHTML = '<span></span>' + ICON.down;
     $('lang-' + who).firstChild.textContent = own(set[who]);
@@ -361,7 +362,11 @@ $('mic').onclick = () => {
   tell('listen');
 };
 $('view').onclick = () => { view = view === 'chat' ? 'split' : 'chat'; memory('view', view); paint(); $('chat').scrollTop = 1e6; };
-$('flip').onclick = () => { flipped = !flipped; memory('flip', flipped ? 1 : 0); paint(); };
+$('flip').onclick = () => { flipped = !flipped; memory('flip', flipped ? 1 : 0);
+  const hint = notice = flipped ? 'The yellow half now faces the person opposite you. Lay the phone between you.' : 'Both halves face you again.';
+  paint();
+  setTimeout(() => { if (notice === hint) { notice = ''; paint(); } }, 6000);
+};
 window.back = () => { const d = document.querySelector('dialog[open]'); if (d) d.close(); return !!d; };
 
 // Messages from the app

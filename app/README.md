@@ -26,7 +26,8 @@ Android then refuses to install over the old one, so uninstall it first and ente
 - **Yellow half:** the other person. **Blue half:** you. Tap a language name to change it.
 - **Big button:** start and mute. It keeps translating with the screen locked. The notification has
   Mute and Stop.
-- **Round arrows, top right:** turn the yellow half around for someone sitting opposite you.
+- **Turn their side:** turns the yellow half upside down, so someone sitting opposite you can read
+  it while the phone lies between you. Tap "Turn it back" to undo it.
 - **Speech bubble:** the whole conversation as a chat.
 - **Settings:** keys, who translates (Soniox, Claude or OpenAI), voices and text size.
 
