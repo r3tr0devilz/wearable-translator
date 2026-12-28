@@ -63,7 +63,7 @@ marked **USB**, and power goes in **PWR IN**.
    git clone https://github.com/r3tr0devilz/wearable-translator && cd wearable-translator
    python3 -m venv --system-site-packages .venv
    .venv/bin/pip install -e .
-   cp config.example.toml config.toml      # check the region
+   cp config.example.toml config.toml      # choose the service
    arecord -l && aplay -l                  # note the card names
    sudo cp deploy/asound.conf /etc/        # edit it if the card names differ
    ```
@@ -77,11 +77,11 @@ marked **USB**, and power goes in **PWR IN**.
    .venv/bin/wearable-translator -c config.toml tone earpiece
    ```
 
-5. Store the key and start on boot:
+5. Store the keys and start on boot:
 
    ```bash
    sudo install -m 600 /dev/null /etc/wearable-translator.env
-   sudo nano /etc/wearable-translator.env     # one line: AZURE_SPEECH_KEY=your-key
+   sudo nano /etc/wearable-translator.env     # one line per key, e.g. SONIOX_API_KEY=your-key
    sudo cp deploy/wearable-translator.service /etc/systemd/system/
    sudo systemctl enable --now wearable-translator
    journalctl -u wearable-translator -f

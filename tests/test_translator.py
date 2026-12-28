@@ -7,31 +7,53 @@ import pytest
 from wearable_translator import cli
 from wearable_translator.audio import scale
 from wearable_translator.config import Config, ConfigError, load
-from wearable_translator.core import Heard, MicGate, Output, Session, route
+from wearable_translator.core import (
+    Heard, MicGate, Output, Session, included_translation, route)
 
 LT = Heard("lt-LT", "Laba diena", {"sk": "Dobrý deň", "lt": "Laba diena"})
 SK = Heard("sk-SK", "Ďakujem", {"sk": "Ďakujem", "lt": "Ačiū"})
 
 
 def test_lithuanian_goes_to_the_wearer_in_slovak():
-    reply = route(LT, Config())
-    assert (reply.text, reply.output) == ("Dobrý deň", Output.EARPIECE)
-    assert reply.listener.voice.startswith("sk-SK")
+    to = route(LT, Config())
+    assert (to.listener.language, to.output) == ("sk", Output.EARPIECE)
+    assert included_translation(LT, to, ()) == "Dobrý deň"
 
 
 def test_slovak_goes_to_the_loudspeaker_in_lithuanian():
-    reply = route(SK, Config())
-    assert (reply.text, reply.output) == ("Ačiū", Output.SPEAKER)
-    assert reply.listener.voice.startswith("lt-LT")
+    to = route(SK, Config())
+    assert (to.listener.language, to.output) == ("lt", Output.SPEAKER)
+    assert included_translation(SK, to, ()) == "Ačiū"
 
 
-@pytest.mark.parametrize("heard", [
-    Heard("pl-PL", "x", {"sk": "a", "lt": "b"}),
-    Heard("", "x", {"sk": "a", "lt": "b"}),
-    Heard("lt-LT", "x", {"sk": " "}),
-])
-def test_nothing_is_said_for_other_languages_or_empty_translations(heard):
+@pytest.mark.parametrize("heard", [Heard("pl-PL", "x"), Heard("", "x"), Heard("lt", " ")])
+def test_other_languages_and_empty_sentences_go_nowhere(heard):
     assert route(heard, Config()) is None
+
+
+def test_missing_translation_is_not_spoken():
+    played = []
+    session = Session(Config(), lambda text, who: b"x", lambda *a: played.append(a))
+    session.handle(Heard("lt-LT", "x", {"sk": " "}))
+    session.close()
+    assert played == []
+
+
+def test_translator_gets_earlier_sentences_until_muted():
+    seen = []
+
+    def translate(heard, to, earlier):
+        seen.append([h.text for h in earlier])
+        return "x"
+
+    session = Session(Config(), lambda text, who: b"x", lambda *a: None, translate)
+    for i in range(8):
+        session.handle(Heard("lt", str(i)))
+    session.discard_pending()
+    session.handle(Heard("lt", "after mute"))
+    session.close()
+    assert seen[-1] == []
+    assert all(len(s) <= 6 for s in seen)
 
 
 def test_gate_stays_shut_for_the_echo_tail():
@@ -72,7 +94,7 @@ def test_one_failure_does_not_stop_later_sentences_or_leave_the_mic_shut():
             raise OSError("unplugged")
         played.append(pcm.decode())
 
-    session = Session(Config(), lambda text, who: text.encode(), play, lambda: now[0])
+    session = Session(Config(), lambda text, who: text.encode(), play, clock=lambda: now[0])
     session.handle(SK)
     session.handle(SK)
     session.close()
@@ -90,7 +112,7 @@ def _blocked_session(clock=lambda: 0.0):
         started.set()
         release.wait(5)
 
-    session = Session(Config(), lambda text, who: text.encode(), play, clock)
+    session = Session(Config(), lambda text, who: text.encode(), play, clock=clock)
     session.handle(LT)
     assert started.wait(5)
     return session, release, played
@@ -118,8 +140,9 @@ def test_muting_drops_waiting_sentences_and_sends_no_audio():
     device = cli.Device(Listener(), session, led.append)
     device.toggle()
     device.on_audio(b"\1\1")
-    session.handle(LT)
+    device.on_heard(LT)
     device.toggle()
+    device.on_heard(LT)  # a straggler from the service
     device.on_audio(b"\2\2")
     release.set()
     session.close()
@@ -144,6 +167,7 @@ def test_example_config_loads():
 @pytest.mark.parametrize("text", [
     "[audio]\nmic_gian = 2.0",
     "[nonsense]\nx = 1",
+    "[service]\nname = 'other'",
     "[wearer]\nlocale = 'sk-SK'",
     "[audio]\nearpiece_volume = 3.0",
     "[wearer]\nlocale = 'lt-LT'\nvoice = 'lt-LT-OnaNeural'",

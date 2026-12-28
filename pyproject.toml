@@ -7,7 +7,13 @@ name = "wearable-translator"
 version = "0.1.0"
 description = "Body-worn two-way Lithuanian/Slovak speech translator"
 requires-python = ">=3.11"
-dependencies = ["azure-cognitiveservices-speech>=1.43", "sounddevice>=0.4.6"]
+dependencies = [
+    "anthropic>=2,<3",
+    "azure-cognitiveservices-speech>=1.43",
+    "openai>=3,<4",
+    "sounddevice>=0.4.6",
+    "soniox>=2.13,<3",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

@@ -1,15 +1,22 @@
-# Copy to config.toml. The Azure key does NOT go here: set AZURE_SPEECH_KEY.
+# Copy to config.toml. API keys do NOT go here, see "Services" in the README.
+
+[service]
+name = "azure"                   # azure, soniox, soniox+claude or soniox+openai
+claude_model = "claude-haiku-5-5"
+openai_model = "gpt-6-luna"
 
 [azure]
 region = "westeurope"
 
 [wearer]                         # the person wearing the board
 locale = "sk-SK"
-voice = "sk-SK-ViktoriaNeural"   # what the wearer hears (or sk-SK-LukasNeural)
+voice = "sk-SK-ViktoriaNeural"   # Azure voice the wearer hears (or sk-SK-LukasNeural)
+soniox_voice = "Adrian"          # used by the soniox services; any voice speaks any language
 
 [others]                         # the people around them
 locale = "lt-LT"
-voice = "lt-LT-OnaNeural"        # what the others hear (or lt-LT-LeonasNeural)
+voice = "lt-LT-OnaNeural"        # Azure voice the others hear (or lt-LT-LeonasNeural)
+soniox_voice = "Adrian"
 
 [audio]
 # Device names (or part of one) from `wearable-translator devices`.

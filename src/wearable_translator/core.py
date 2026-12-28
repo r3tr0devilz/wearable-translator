@@ -9,8 +9,9 @@ import logging
 import queue
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 from .config import Config, Person
@@ -25,30 +26,40 @@ class Output(Enum):
 
 @dataclass(frozen=True)
 class Heard:
-    """One finished sentence, with its translations keyed by language ('lt', 'sk')."""
+    """One finished sentence. `translations` is keyed by language ('lt', 'sk') and
+    is empty when translating is left to a separate service."""
     locale: str
     text: str
-    translations: dict[str, str]
+    translations: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
-class Reply:
-    text: str
+class Route:
+    speaker: Person
     listener: Person
     output: Output
 
 
-def route(heard: Heard, config: Config) -> Reply | None:
+def route(heard: Heard, config: Config) -> Route | None:
     """Decide who should hear a sentence. None means nobody."""
     language = heard.locale.split("-")[0].lower()
-    if language == config.others.language:
-        listener, output = config.wearer, Output.EARPIECE
-    elif language == config.wearer.language:
-        listener, output = config.others, Output.SPEAKER
-    else:
+    if not heard.text.strip():
         return None
-    text = heard.translations.get(listener.language, "").strip()
-    return Reply(text, listener, output) if text else None
+    if language == config.others.language:
+        return Route(config.others, config.wearer, Output.EARPIECE)
+    if language == config.wearer.language:
+        return Route(config.wearer, config.others, Output.SPEAKER)
+    return None
+
+
+# (sentence, where it goes, earlier sentences) -> translated text
+Translate = Callable[[Heard, Route, tuple[Heard, ...]], str]
+CONTEXT_SENTENCES = 6
+
+
+def included_translation(heard: Heard, to: Route, earlier: tuple[Heard, ...]) -> str:
+    """For services that translate while they listen."""
+    return heard.translations.get(to.listener.language, "")
 
 
 class MicGate:
@@ -89,11 +100,15 @@ class Session:
     in the earpiece never delays one on the loudspeaker."""
 
     def __init__(self, config: Config, synthesize: Synthesize, play: Play,
+                 translate: Translate = included_translation,
                  clock: Callable[[], float] = time.monotonic):
         self.gate = MicGate(config.behaviour.echo_tail_seconds, clock)
         self._config = config
         self._synthesize = synthesize
         self._play = play
+        self._translate = translate
+        self._earlier: deque[Heard] = deque(maxlen=CONTEXT_SENTENCES)
+        self._lock = threading.Lock()
         self._clock = clock
         self._generation = 0
         self._queues: dict[Output, queue.Queue] = {o: queue.Queue() for o in Output}
@@ -105,15 +120,20 @@ class Session:
             thread.start()
 
     def handle(self, heard: Heard) -> None:
-        reply = route(heard, self._config)
-        if reply is None:
+        to = route(heard, self._config)
+        if to is None:
             log.debug("ignored a sentence in %s", heard.locale)
             return
-        self._queues[reply.output].put((self._clock(), self._generation, reply))
+        with self._lock:
+            job = (self._clock(), self._generation, heard, to, tuple(self._earlier))
+            self._earlier.append(heard)
+        self._queues[to.output].put(job)
 
     def discard_pending(self) -> None:
-        """Forget sentences that have not been spoken yet (used when muting)."""
-        self._generation += 1
+        """Forget the conversation and anything not spoken yet (used when muting)."""
+        with self._lock:
+            self._generation += 1
+            self._earlier.clear()
 
     def close(self) -> None:
         """Finish what is queued, then stop."""
@@ -124,27 +144,31 @@ class Session:
 
     def _work(self, q: queue.Queue) -> None:
         while (item := q.get()) is not None:
-            queued_at, generation, reply = item
+            queued_at, generation, heard, to, earlier = item
             if generation != self._generation:
                 continue
             if self._clock() - queued_at > self._config.behaviour.max_age_seconds:
-                log.warning("skipped a late translation for the %s", reply.output.value)
+                log.warning("skipped a late translation for the %s", to.output.value)
                 continue
             try:
-                self._speak(reply, generation)
+                self._speak(heard, to, earlier, generation)
             except Exception:
                 # One failed sentence must not silence the device for good.
-                log.exception("could not speak through the %s", reply.output.value)
+                log.exception("could not speak through the %s", to.output.value)
 
-    def _speak(self, reply: Reply, generation: int) -> None:
-        pcm = self._synthesize(reply.text, reply.listener)
+    def _speak(self, heard: Heard, to: Route, earlier: tuple[Heard, ...],
+               generation: int) -> None:
+        text = self._translate(heard, to, earlier).strip()
+        if not text or generation != self._generation:  # muted while translating
+            return
+        pcm = self._synthesize(text, to.listener)
         if generation != self._generation:  # muted while synthesizing
             return
-        if reply.output is not Output.SPEAKER:
-            self._play(pcm, reply.output)
+        if to.output is not Output.SPEAKER:
+            self._play(pcm, to.output)
             return
         self.gate.close()
         try:
-            self._play(pcm, reply.output)
+            self._play(pcm, to.output)
         finally:
             self.gate.open()
