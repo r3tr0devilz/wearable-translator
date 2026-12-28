@@ -1,0 +1,99 @@
+package dev.wearabletranslator;
+
+import static org.junit.Assert.*;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.Intent;
+import android.view.ViewGroup;
+import android.webkit.WebView;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.rule.GrantPermissionRule;
+import java.io.ByteArrayInputStream;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import org.json.JSONObject;
+import org.junit.*;
+import org.junit.runner.RunWith;
+
+/** The parts that need a real Android: the screen, key storage, sound and the service. */
+@RunWith(AndroidJUnit4.class)
+public class PhoneTest {
+    @Rule public final GrantPermissionRule mic = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO);
+    private final Instrumentation device = InstrumentationRegistry.getInstrumentation();
+    private final Context context = device.getTargetContext();
+    private Activity activity;
+
+    @Before public void open() throws Exception {
+        for (String key : Store.KEYS) new Store(context).saveKey(key, "");
+        activity = device.startActivitySync(new Intent(context, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    @After public void close() {
+        activity.finish();
+        device.waitForIdleSync();
+    }
+
+    private String page(String script) throws Exception {
+        CompletableFuture<String> result = new CompletableFuture<>();
+        device.runOnMainSync(() -> ((WebView) ((ViewGroup) ((ViewGroup) activity.findViewById(android.R.id.content))
+                .getChildAt(0)).getChildAt(0)).evaluateJavascript(script, result::complete));
+        return result.get(20, TimeUnit.SECONDS);
+    }
+
+    private void waitForPage(String script, String part) throws Exception {
+        String last = "";
+        for (int i = 0; i < 100; i++) {
+            last = page(script);
+            if (last != null && last.contains(part)) return;
+            Thread.sleep(200);
+        }
+        fail(script + " stayed " + last);
+    }
+
+    @Test public void theScreenShowsAConversation() throws Exception {
+        waitForPage("document.getElementById('lang-me').innerText", "Sloven");
+        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        device.runOnMainSync(() -> Hub.show(new Line(Hub.nextId(), false, "lt", "sk", "Laba diena",
+                "Dobr\u00fd de\u0148", Line.Status.DONE)));
+        waitForPage("document.getElementById('say-me').innerText", "Dobr\u00fd de\u0148");
+        waitForPage("document.getElementById('say-others').innerText", "Laba diena");
+    }
+
+    @Test public void theServiceExplainsAMissingKey() throws Exception {
+        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        context.startForegroundService(TranslatorService.intent(context, TranslatorService.LISTEN));
+        waitForPage("document.querySelector('#you .status').innerText", "Add your Soniox key");
+    }
+
+    @Test public void keysAreEncrypted() throws Exception {
+        Store store = new Store(context);
+        store.saveKey("claude", "secret-\u017e");
+        assertEquals("secret-\u017e", new Store(context).key("claude"));
+        String saved = context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("key-claude", "");
+        assertFalse(saved.isEmpty() || saved.contains("secret"));
+        store.save(new JSONObject().put("others", "de"));
+        assertEquals("de", store.config().others());
+        store.save(new JSONObject().put("others", "lt"));
+    }
+
+    @Test public void recordsAndPlays() throws Exception {
+        Sound sound = new Sound(context);
+        CountDownLatch chunks = new CountDownLatch(10);
+        AtomicReference<String> error = new AtomicReference<>();
+        try (Sound.Mic microphone = sound.new Mic(pcm -> chunks.countDown(), level -> { }, error::set)) {
+            microphone.start();
+            assertTrue("no sound from the microphone: " + error.get(), chunks.await(15, TimeUnit.SECONDS));
+        }
+        AtomicBoolean started = new AtomicBoolean();
+        long before = System.nanoTime();
+        sound.play(new ByteArrayInputStream(new byte[Voice.RATE * 2]), false, () -> started.set(true),
+                () -> false, notice -> { });
+        assertTrue(started.get());
+        assertTrue("ended too early", System.nanoTime() - before > 700_000_000L);  // one second of sound
+    }
+}

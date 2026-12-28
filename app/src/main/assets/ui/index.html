@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Conversation translator</title>
+<meta name="claude:search" content="A phone app that translates a live conversation between two languages. The screen is split into a yellow half for the other person and a blue half for you, with a wave between them that moves with the voice. Pick languages, turn the top half around for someone opposite, or read the whole conversation as chat.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Onest;src:url(onest-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+@font-face{font-family:Onest;src:url(onest-latin-ext-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+100-24F,U+1E00-1EFF}
+@font-face{font-family:Onest;src:url(onest-cyrillic-wght-normal.woff2) format("woff2");font-weight:100 900;unicode-range:U+400-45F,U+490-491}
+:root{color-scheme:light;--bg:#fff;--ink:#17151c;--soft:#5d5967;--line:#dcd9e2;--them:#ffc62e;--on-them:#17151c;--you:#2239c4;--on-you:#fff;--them-old:#fff0c2;--you-old:#e0e5ff;--size:1}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#151318;--ink:#f7f4ee;--soft:#b9b3c2;--line:#403c47;--them:#efb223;--you:#2034a8;--them-old:#40371d;--you-old:#272f5e}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#151318;--ink:#f7f4ee;--soft:#b9b3c2;--line:#403c47;--them:#efb223;--you:#2034a8;--them-old:#40371d;--you-old:#272f5e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Onest,system-ui,Roboto,sans-serif;overflow:hidden;position:relative;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;min-height:48px;touch-action:manipulation}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#wave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.half{flex:1 1 0;min-height:0;position:relative;display:flex;flex-direction:column;padding:12px 24px}
+#them{color:var(--on-them);padding-bottom:64px;transition:transform .35s ease}
+#you{color:var(--on-you);padding-top:58px}
+.flip #them{transform:rotate(180deg);padding:78px 24px 12px}
+.half header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lang{display:flex;align-items:center;gap:6px;font-weight:600;font-size:17px;padding:0 14px;margin-left:-14px;border-radius:24px}
+.lang svg{width:18px;height:18px}
+.lang:active,.icon:active{background:#0002}
+.icon{width:48px;display:grid;place-items:center;border-radius:50%}
+.say{flex:1;min-height:0;overflow-y:auto;display:flex;scrollbar-width:none}
+.say div{margin:auto 0;width:100%}
+.say p{margin:0;font-weight:700;line-height:1.12;letter-spacing:-.018em;overflow-wrap:break-word;text-wrap:balance;font-size:calc(var(--fit,44px)*var(--size))}
+.say .name{font-size:min(17vw,84px);font-weight:800;letter-spacing:-.05em;line-height:1;overflow-wrap:normal;white-space:nowrap}
+.say .own{opacity:.7;font-weight:550}
+.say .note{font-size:15px;font-weight:600;letter-spacing:0;line-height:1.3;margin-top:10px}
+#you footer{min-height:48px;display:grid;place-items:center;text-align:center;font-weight:600;font-size:15px;line-height:1.3}
+#bar{position:relative;z-index:2;height:0;display:flex;align-items:center;justify-content:center;gap:26px}
+#mic{width:104px;height:104px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;position:relative;transition:transform .15s}
+#mic:active{transform:scale(.95)}
+#mic::before{content:"";position:absolute;inset:-9px;border-radius:50%;background:var(--ink);opacity:.2;transform:scale(calc(1 + var(--level,0)*.55));z-index:-1}
+#mic svg{width:42px;height:42px}
+.round{width:56px;height:56px;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center}
+#chat{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;position:relative}
+#chat ol{list-style:none;margin:0 auto;max-width:760px;padding:18px 16px 90px;display:flex;flex-direction:column;gap:10px;min-height:100%;justify-content:flex-end}
+li{max-width:86%;padding:12px 17px 13px;border-radius:24px 24px 24px 5px;background:var(--them-old);align-self:flex-start;overflow-wrap:anywhere}
+li.mine{align-self:flex-end;background:var(--you-old);border-radius:24px 24px 5px 24px}
+li p{margin:0}
+li .big{font-size:calc(20px*var(--size));line-height:1.28;font-weight:650;letter-spacing:-.01em}
+li .small{font-size:calc(15px*var(--size));margin-top:4px;opacity:.8}
+li .note{font-size:14px;font-weight:600;margin-top:6px}
+li:last-child{background:var(--them);color:var(--on-them);max-width:94%;padding:18px 21px 20px}
+li.mine:last-child{background:var(--you);color:var(--on-you)}
+li:last-child .big{font-size:calc(30px*var(--size));line-height:1.15;font-weight:700;text-wrap:pretty}
+li:last-child .small{font-size:calc(17px*var(--size));margin-top:8px}
+#none{margin:auto;text-align:center;color:var(--soft);font-size:18px;max-width:24ch;padding:20px;position:absolute;inset:0;height:max-content}
+#dock{position:relative;height:104px;color:var(--on-you);display:grid;place-items:end center;padding:0 20px 12px;text-align:center;font-weight:600;font-size:15px;line-height:1.3}
+.chatting #you,.chatting #them{display:none}
+body:not(.chatting) #chat,body:not(.chatting) #dock{display:none}
+dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-height:90%;border-radius:28px 28px 0 0;background:var(--bg);color:var(--ink);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column;animation:up .24s ease-out}
+@keyframes up{from{transform:translateY(60px);opacity:0}}
+dialog::backdrop{background:#0008}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 6px 24px}
+h1{font-size:26px;letter-spacing:-.03em;line-height:1.1;margin:0}
+.body{overflow-y:auto;padding:4px 24px 28px}
+h2{font-size:18px;margin:26px 0 6px;letter-spacing:-.01em}
+.body p{margin:4px 0;color:var(--soft);font-size:15px}
+.body a{color:inherit;font-weight:600}
+input:not([type=checkbox],[type=radio]),select{width:100%;min-height:52px;border:2px solid var(--line);border-radius:16px;background:var(--bg);padding:8px 16px;font-size:17px}
+.field{display:grid;gap:5px;margin-top:12px;font-weight:600}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.solid{background:var(--ink);color:var(--bg);border-radius:16px;padding:8px 20px;font-weight:650}
+.quiet{border:2px solid var(--line);border-radius:16px;padding:8px 18px;font-weight:600}
+.pick{display:flex;align-items:center;gap:14px;min-height:52px;cursor:pointer;font-size:17px}
+.pick input{width:24px;height:24px;margin:0;accent-color:var(--you);flex:none}
+.pick span{flex:1}.pick small{display:block;color:var(--soft);font-size:14px;line-height:1.35}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg button{border:2px solid var(--line);border-radius:16px;font-weight:650}
+[aria-pressed=true]{background:var(--ink)!important;color:var(--bg)!important;border-color:var(--ink)!important}
+#list button{width:100%;min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:start;border-radius:16px;padding:6px 16px;font-size:20px;font-weight:650}
+#list small{font-size:15px;font-weight:450;opacity:.75}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+@media(max-height:560px){#mic{width:80px;height:80px}.half{padding-block:4px}#them{padding-bottom:46px}#you{padding-top:44px}.say .name{font-size:44px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="wave" aria-hidden="true"></canvas>
+<section class="half" id="them" aria-label="For the other person">
+<header><button class="lang" id="lang-others"></button><button class="icon" id="flip" aria-label="Turn this half around"><svg viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.500L21 9M21 4v5h-5M20 13a8 8 0 0 1-14 4.500L3 15M3 20v-5h5"/></svg></button></header>
+<div class="say" id="say-others"></div>
+</section>
+<main id="chat" tabindex="0" aria-label="Conversation"><p id="none">The conversation appears here once someone speaks.</p><ol id="log" role="log"></ol></main>
+<div id="bar">
+<button class="round" id="view"></button>
+<button id="mic"></button>
+<button class="round" id="open-settings" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+</div>
+<section class="half" id="you" aria-label="For you">
+<header><button class="lang" id="lang-me"></button></header>
+<div class="say" id="say-me"></div>
+<footer><span class="status" role="status"></span></footer>
+</section>
+<div id="dock"><span class="status"></span></div>
+
+<dialog id="languages" aria-labelledby="languages-title">
+<div class="top"><h1 id="languages-title"></h1><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div style="padding:6px 24px 10px"><input id="search" type="search" placeholder="Search languages" aria-label="Search languages" autocomplete="off"></div>
+<div class="body" style="padding-inline:12px"><div id="list"></div><p id="list-note" style="padding:8px 14px"></p></div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+<div class="top"><h1 id="settings-title">Settings</h1><button class="icon close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="body">
+<div id="native">
+<h2>Keys</h2>
+<p>Encrypted on this phone. Soniox is needed to listen and speak. Usage is billed to your own account.</p>
+<div id="keys"></div>
+<h2>Who translates</h2>
+<div id="services"></div>
+<h2>Voices</h2>
+<label class="field">The voice you hear<select id="myVoice"></select></label>
+<label class="field">The voice they hear<select id="theirVoice"></select></label>
+<label class="pick" style="margin-top:12px"><span>Use the loudspeaker for me too<small>When no earphones are connected. Otherwise you read the translation.</small></span><input type="checkbox" id="speakerForMe"></label>
+<h2>Privacy</h2>
+<p id="privacy"></p>
+</div>
+<h2>Text size</h2>
+<div class="seg" id="sizes" role="group" aria-label="Text size"></div>
+<div class="actions"><button class="quiet" id="sample">Play a sample</button><button class="quiet" id="clear">Clear conversation</button><button class="quiet" id="stop">Stop and close notification</button></div>
+</div>
+</dialog>
+<script>
+{
+const $ = id => document.getElementById(id);
+const APP = window.Android;            // missing when the page is opened in a browser
+const tell = (type, data = {}) => APP && APP.send(type, JSON.stringify(data));
+const LANGUAGES = 'af sq ar az eu be bn bs bg ca zh hr cs da nl en et fi fr gl de el gu he hi hu id it ja kn kk ko lv lt mk ms ml mr no fa pl pt pa ro ru sr sk sl es sw sv tl ta te th tr uk ur vi cy'.split(' ');
+const SIZES = [['Normal', 1], ['Large', 1.25], ['Huge', 1.5]];
+const NOTES = {translating: 'Translating', failed: 'This one could not be translated or spoken', late: 'Too late to say aloud', muted: 'Muted before it was spoken'};
+const KEYS = {soniox: ['Soniox', 'https://console.soniox.com'], claude: ['Claude', 'https://platform.claude.com'], openai: ['OpenAI', 'https://platform.openai.com']};
+const SERVICES = {soniox: ['Soniox', 'Fastest. Words are translated while people speak.'], 'soniox+claude': ['Claude', 'Uses earlier sentences for context. A little slower.'], 'soniox+openai': ['OpenAI', 'Uses earlier sentences for context. A little slower.']};
+const ICON = {
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M8.500 6v12M15.500 6v12" stroke-width="3.500"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg>',
+  split: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="3"/><path d="M5 12c3-3 4 3 7 0s4 3 7 0"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+};
+
+const memory = (name, value) => {
+  try { if (value === undefined) return localStorage.getItem(name); localStorage.setItem(name, value); } catch { return null; }
+};
+let set = {me: 'sk', others: 'lt', service: 'soniox', myVoice: 'Adrian', theirVoice: 'Adrian', speakerForMe: true, keys: {}, catalog: {}};
+let state = 'off', notice = '', earphones = false, live = [], level = 0, shownLevel = 0;
+let lines = new Map();
+let view = memory('view') || 'split', flipped = memory('flip') === '1', size = +memory('size') || 0;
+let keyNotes = {};
+
+// Names of languages, in the language itself and in English
+const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
+const nameIn = (code, locale) => { try { return upper(new Intl.DisplayNames([locale], {type: 'language'}).of(code)); } catch { return code; } };
+const own = code => nameIn(code, code), english = code => nameIn(code, 'en');
+
+function element(tag, className, text, lang) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text) e.textContent = text;
+  if (lang) { e.lang = lang; e.dir = 'auto'; }
+  return e;
+}
+
+// Conversation
+
+/** The sentence being spoken now, in the same shape as a finished one. */
+const current = () => live.map((h, i) => ({id: 'live' + i, mine: h.language === set.me, source: h.language, original: h.text, translation: h.translation, target: h.language === set.me ? set.others : set.me, status: 'live'}))
+  .filter(l => l.source === set.me || l.source === set.others);
+const fit = n => n < 28 ? 46 : n < 60 ? 38 : n < 110 ? 30 : n < 190 ? 24 : 20;
+
+function paintHalf(who) {
+  const language = set[who], last = current().pop() || [...lines.values()].pop();
+  const box = element('div');
+  if (!last || (last.source !== language && last.target !== language)) box.append(element('p', 'name', own(language), language));
+  else {
+    const speaking = last.source === language;
+    const text = speaking ? last.original : last.translation;
+    const p = element('p', speaking ? 'own' : '', text || '…', language);
+    p.style.setProperty('--fit', fit(text.length) + 'px');
+    box.append(p);
+    if (who === 'me' && NOTES[last.status]) box.append(element('p', 'note', NOTES[last.status]));
+  }
+  $('say-' + who).replaceChildren(box);
+  if (last && last.status === 'live') $('say-' + who).scrollTop = 1e6;
+}
+
+function paintChat() {
+  const chat = $('chat'), stick = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 120;
+  const all = [...lines.values(), ...current()];
+  $('none').hidden = all.length > 0;
+  $('log').replaceChildren(...all.map(l => {
+    const li = element('li', l.mine ? 'mine' : '');
+    const [big, bigLang, small, smallLang] = l.source === set.me || !l.translation
+      ? [l.original, l.source, l.translation, l.target] : [l.translation, l.target, l.original, l.source];
+    li.append(element('p', 'big', big, bigLang));
+    if (small) li.append(element('p', 'small', small, smallLang));
+    if (NOTES[l.status] || l.status === 'speaking') li.append(element('p', 'note', NOTES[l.status] || 'Speaking now'));
+    return li;
+  }));
+  if (stick) chat.scrollTop = chat.scrollHeight;
+}
+
+function paintTalk() {
+  if (view === 'chat') paintChat();
+  else { paintHalf('others'); paintHalf('me'); }
+}
+
+function paint() {
+  const on = state === 'listening' || state === 'connecting' || playing;
+  document.body.className = [view === 'chat' && 'chatting', flipped && 'flip', on && 'on'].filter(Boolean).join(' ');
+  document.documentElement.style.setProperty('--size', SIZES[size][1]);
+  $('mic').innerHTML = on ? ICON.pause : ICON.mic;
+  $('mic').setAttribute('aria-label', on ? 'Mute' : 'Listen');
+  $('view').innerHTML = view === 'chat' ? ICON.split : ICON.chat;
+  $('view').setAttribute('aria-label', view === 'chat' ? 'Show two halves' : 'Show the whole conversation');
+  $('flip').setAttribute('aria-pressed', 'false');
+  for (const who of ['me', 'others']) {
+    $('lang-' + who).innerHTML = '<span></span>' + ICON.down;
+    $('lang-' + who).firstChild.textContent = own(set[who]);
+    $('lang-' + who).setAttribute('aria-label', (who === 'me' ? 'Your language: ' : 'Their language: ') + english(set[who]));
+  }
+  const status = notice || (playing ? 'Sample conversation' : {
+    off: APP ? 'Tap to start' : 'Tap to play a sample', connecting: 'Connecting', muted: 'Muted, no sound is being sent',
+    listening: earphones ? 'Listening. You hear it in your earphones' : set.speakerForMe ? 'Listening. No earphones, using the loudspeaker' : 'Listening. No earphones, read it here',
+  }[state]);
+  document.querySelectorAll('.status').forEach(e => { if (e.textContent !== status) e.textContent = status; });
+  paintTalk();
+  wake();
+}
+
+// The wave between the halves
+
+const canvas = $('wave'), pen = canvas.getContext('2d'), still = matchMedia('(prefers-reduced-motion:reduce)');
+let frame = 0;
+function draw(time) {
+  frame = 0;
+  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const active = document.body.classList.contains('on') && !still.matches;
+  shownLevel += ((active ? level : 0) - shownLevel) * .18;
+  document.body.style.setProperty('--level', shownLevel.toFixed(3));
+  const css = getComputedStyle(document.documentElement), color = n => css.getPropertyValue(n).trim();
+  const y = $('bar').getBoundingClientRect().top, t = active ? time / 1000 : 1.3, swell = 11 + shownLevel * 54;
+  const curve = (shift, scale) => {
+    pen.beginPath(); pen.moveTo(0, h);
+    for (let x = 0; x <= w + 8; x += 8) {
+      const u = x / Math.max(w, 420), edge = .45 + .55 * Math.sin(Math.PI * x / w);
+      pen.lineTo(x, y + scale * edge * swell * (Math.sin(u * 7 + t * 1.7 + shift) * .6 + Math.sin(u * 13 - t * 2.3 + shift * 2) * .4));
+    }
+    pen.lineTo(w, h); pen.closePath(); pen.fill();
+  };
+  pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+  pen.fillStyle = color(view === 'chat' ? '--bg' : '--them'); pen.fillRect(0, 0, w, h);
+  pen.fillStyle = color('--you');
+  pen.globalAlpha = .28; curve(1.6, 1.7); pen.globalAlpha = .45; curve(3.1, 1.3); pen.globalAlpha = 1; curve(0, 1);
+  if (active || shownLevel > .01) wake();
+}
+const wake = () => { if (!frame) frame = requestAnimationFrame(draw); };
+addEventListener('resize', wake);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', wake);
+new MutationObserver(wake).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+
+// Languages
+
+let choosing = 'me';
+const available = () => APP ? (set.catalog.languages || LANGUAGES) : Object.keys(SAMPLE);
+function paintList() {
+  const wanted = $('search').value.trim().toLowerCase(), other = choosing === 'me' ? 'others' : 'me';
+  const found = available().map(c => [c, own(c), english(c)]).filter(l => !wanted || l.some(n => n.toLowerCase().includes(wanted)))
+    .sort((a, b) => a[2].localeCompare(b[2]));
+  $('list').replaceChildren(...found.map(([code, name, en]) => {
+    const b = element('button'); b.append(element('span', '', name, code), element('small', '', en));
+    b.setAttribute('aria-pressed', set[choosing] === code);
+    b.onclick = () => {
+      const change = {[choosing]: code};
+      if (code === set[other]) change[other] = set[choosing];   // swap
+      stopSample();
+      Object.assign(set, change); tell('save', change);
+      if (!APP) { memory('pair', set.me + ' ' + set.others); }
+      $('languages').close(); paint();
+    };
+    return b;
+  }));
+  $('list-note').textContent = !found.length ? 'No language found.' : APP ? '' : 'The sample comes in these languages. The app itself knows about 60.';
+}
+for (const who of ['me', 'others']) $('lang-' + who).onclick = () => {
+  choosing = who; $('search').value = '';
+  $('languages-title').textContent = who === 'me' ? 'Your language' : 'Their language';
+  paintList(); $('languages').showModal(); $('languages-title').focus();
+};
+$('search').oninput = paintList;
+
+// Settings
+
+function paintSettings() {
+  $('native').hidden = !APP; $('stop').hidden = !APP || state === 'off';
+  $('keys').replaceChildren(...Object.entries(KEYS).filter(([k]) => k === 'soniox' || set.service === 'soniox+' + k || set.keys[k]).map(([k, [name, link]]) => {
+    const has = set.keys[k], box = element('div', 'field'), label = element('label', '', name + (has ? ' key saved' : ' key'));
+    label.htmlFor = 'key-' + k;
+    const row = element('div', 'row'), button = element('button', has ? 'quiet' : 'solid', has ? 'Remove' : 'Save');
+    const input = element('input'); Object.assign(input, {id: 'key-' + k, type: 'password', autocomplete: 'off', placeholder: has ? 'Saved' : 'Paste it here', disabled: has});
+    button.onclick = () => {
+      if (!has && !input.value.trim()) return input.focus();
+      keyNotes[k] = has ? '' : 'Checking'; tell('key', {name: k, value: has ? '' : input.value}); input.value = '';
+    };
+    row.append(input, button); box.append(label, row);
+    if (keyNotes[k]) box.append(element('p', '', keyNotes[k]));
+    if (!has) { const p = element('p'), a = element('a', '', 'Get a key from ' + name); a.href = link; p.append(a); box.append(p); }
+    return box;
+  }));
+  $('services').replaceChildren(...Object.entries(SERVICES).map(([id, [name, about]]) => {
+    const l = element('label', 'pick'), span = element('span', '', name), r = element('input');
+    Object.assign(r, {type: 'radio', name: 'service', checked: set.service === id, id: 'service-' + id});
+    r.onchange = () => { set.service = id; tell('save', {service: id}); paintSettings(); };
+    span.append(element('small', '', about)); l.append(r, span); return l;
+  }));
+  for (const id of ['myVoice', 'theirVoice']) {
+    const voices = [...new Set([set[id], ...(set.catalog.voices || ['Adrian'])])];
+    $(id).replaceChildren(...voices.map(v => { const o = element('option', '', v); o.value = v; o.selected = v === set[id]; return o; }));
+  }
+  $('speakerForMe').checked = set.speakerForMe;
+  const text = {'soniox+claude': ' The text also goes to Anthropic.', 'soniox+openai': ' The text also goes to OpenAI.'}[set.service] || '';
+  $('privacy').textContent = 'While listening, sound around you is sent to Soniox.' + text + ' The app keeps the conversation only until it closes. Tell people you are using it.';
+  $('sizes').replaceChildren(...SIZES.map(([name], i) => {
+    const b = element('button', '', name); b.setAttribute('aria-pressed', i === size);
+    b.onclick = () => { size = i; memory('size', i); paint(); paintSettings(); }; return b;
+  }));
+}
+const openSettings = () => { paintSettings(); if (!$('settings').open) $('settings').showModal(); };
+$('open-settings').onclick = openSettings;
+for (const id of ['myVoice', 'theirVoice']) $(id).onchange = e => { set[id] = e.target.value; tell('save', {[id]: set[id]}); };
+$('speakerForMe').onchange = e => { set.speakerForMe = e.target.checked; tell('save', {speakerForMe: set.speakerForMe}); };
+$('clear').onclick = () => { stopSample(); lines.clear(); tell('clear'); $('settings').close(); paint(); };
+$('stop').onclick = () => { tell('stop'); $('settings').close(); };
+$('sample').onclick = () => { $('settings').close(); if (state !== 'off') tell('mute'); startSample(); };
+document.querySelectorAll('dialog').forEach(d => {
+  d.querySelector('.close').onclick = () => d.close();
+  d.onclick = e => { if (e.target === d) d.close(); };
+});
+
+// Controls
+
+$('mic').onclick = () => {
+  notice = '';
+  if (playing) { stopSample(); return paint(); }
+  if (!APP) return startSample();
+  if (state === 'listening' || state === 'connecting') return tell('mute');
+  if (set.keys && !set.keys.soniox) { keyNotes.soniox = 'Add this key to start, or play a sample below.'; return openSettings(); }
+  tell('listen');
+};
+$('view').onclick = () => { view = view === 'chat' ? 'split' : 'chat'; memory('view', view); paint(); $('chat').scrollTop = 1e6; };
+$('flip').onclick = () => { flipped = !flipped; memory('flip', flipped ? 1 : 0); paint(); };
+window.back = () => { const d = document.querySelector('dialog[open]'); if (d) d.close(); return !!d; };
+
+// Messages from the app
+
+window.receive = m => {
+  if (m.type === 'hello' || m.type === 'settings') { const {type, lines: l, live: v, earphones: e, ...rest} = m; set = {...set, ...rest}; if (type === 'hello') { earphones = e; live = v; lines = new Map(l.map(x => [x.id, x])); } }
+  else if (m.type === 'state') { if (playing && m.state !== 'off' && m.state !== 'muted') stopSample(); state = m.state; notice = m.notice; if (state !== 'listening') level = 0; }
+  else if (m.type === 'earphones') earphones = m.on;
+  else if (m.type === 'level') { level = m.level; return; }
+  else if (m.type === 'live') { live = m.live; return paintTalk(); }
+  else if (m.type === 'line') { lines.set(m.line.id, m.line); return paintTalk(); }
+  else if (m.type === 'clear') lines.clear();
+  else if (m.type === 'key') keyNotes[m.name] = m.problem || (set.keys[m.name] ? 'Saved' : 'Removed');
+  // Repainting would wipe a key that is being typed.
+  if ($('settings').open && (m.type === 'settings' || m.type === 'key') && ![...document.querySelectorAll('#keys input')].some(i => i.value)) paintSettings();
+  paint();
+};
+
+// The sample
+
+const SAMPLE = {
+  lt: ['Labas vakaras! Prašom, užeikite.', 'Ačiū už kvietimą. Kaip gražiai kvepia!', 'Vakarienė jau paruošta. Ar esate ragavę cepelinų?', 'Dar ne, bet labai noriu paragauti.'],
+  sk: ['Dobrý večer! Nech sa páči, vstúpte.', 'Ďakujem za pozvanie. Ako krásne to vonia!', 'Večera je už hotová. Ochutnali ste už cepelíny?', 'Ešte nie, ale veľmi rád ich ochutnám.'],
+  cs: ['Dobrý večer! Prosím, pojďte dál.', 'Děkuji za pozvání. To krásně voní!', 'Večeře už je hotová. Už jste ochutnali cepelíny?', 'Ještě ne, ale moc rád je ochutnám.'],
+  pl: ['Dobry wieczór! Proszę, niech pan wejdzie.', 'Dziękuję za zaproszenie. Jak pięknie pachnie!', 'Kolacja już gotowa. Próbował pan kiedyś cepelinów?', 'Jeszcze nie, ale bardzo chętnie spróbuję.'],
+  en: ['Good evening! Please, come in.', 'Thank you for inviting me. It smells wonderful!', 'Dinner is ready. Have you ever tried cepelinai?', 'Not yet, but I would love to.'],
+  de: ['Guten Abend! Bitte, kommen Sie herein.', 'Danke für die Einladung. Das duftet ja herrlich!', 'Das Abendessen ist fertig. Haben Sie schon einmal Cepelinai probiert?', 'Noch nicht, aber ich würde sie sehr gern probieren.'],
+  fr: ['Bonsoir ! Je vous en prie, entrez.', 'Merci pour l’invitation. Ça sent très bon !', 'Le dîner est prêt. Avez-vous déjà goûté les cepelinai ?', 'Pas encore, mais j’aimerais beaucoup.'],
+  es: ['¡Buenas noches! Pase, por favor.', 'Gracias por la invitación. ¡Qué bien huele!', 'La cena está lista. ¿Ha probado alguna vez los cepelinai?', 'Todavía no, pero me encantaría.'],
+};
+let playing = false, timers = [], before = null;
+function startSample() {
+  stopSample();
+  before = {lines, me: set.me, others: set.others};
+  if (!SAMPLE[set.me] || !SAMPLE[set.others]) Object.assign(set, {me: 'sk', others: 'lt'});
+  lines = new Map(); live = []; playing = true; notice = ''; paint();
+  const at = (ms, run) => timers.push(setTimeout(run, ms));
+  let clock = 500;
+  for (let i = 0; i < 4; i++) {
+    const mine = i % 2 === 1, source = mine ? set.me : set.others, target = mine ? set.others : set.me;
+    const words = SAMPLE[source][i].split(' '), result = SAMPLE[target][i].split(' ');
+    words.forEach((_, n) => at(clock + n * 260, () => {
+      level = .35 + Math.random() * .6;
+      live = [{language: source, text: words.slice(0, n + 1).join(' '), translation: result.slice(0, Math.floor(result.length * n / words.length)).join(' ')}];
+      paintTalk();
+    }));
+    clock += words.length * 260 + 250;
+    const line = {id: 's' + i, mine, source, target, original: SAMPLE[source][i], translation: SAMPLE[target][i]};
+    const show = status => () => { level = status === 'speaking' ? .3 : .04; live = []; lines.set(line.id, {...line, status}); paintTalk(); };
+    at(clock, show('speaking')); at(clock + 1900, show('done')); clock += 2500;
+  }
+  at(clock, () => { playing = false; level = 0; notice = 'End of the sample'; if (!APP) before = null; paint(); });
+}
+function stopSample() {
+  timers.forEach(clearTimeout); timers = [];
+  if (APP && before) { lines = before.lines; set.me = before.me; set.others = before.others; before = null; }
+  if (playing) { live = []; level = 0; }
+  playing = false; if (notice === 'End of the sample') notice = '';
+}
+
+if (!APP) {
+  const pair = (memory('pair') || '').split(' ');
+  if (pair.length === 2 && pair.every(c => SAMPLE[c]) && pair[0] !== pair[1]) [set.me, set.others] = pair;
+}
+paint();
+tell('ready');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,99 @@
+package dev.wearabletranslator;
+
+import android.os.Handler;
+import android.os.Looper;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * What the screen shows. It outlives the screen, so the conversation is still there when you open
+ * the app again. Kept in memory only, never saved. Use it from the main thread.
+ */
+final class Hub {
+    enum State { OFF, CONNECTING, LISTENING, MUTED }
+
+    static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final int KEEP_LINES = 200;
+    private static final Map<Integer, Line> LINES = new LinkedHashMap<>();
+    private static List<Heard> live = List.of();
+    private static int nextId = 1;
+    static State state = State.OFF;
+    static String notice = "";
+    private static Consumer<JSONObject> screen;
+
+    private Hub() {}
+
+    static void attach(Consumer<JSONObject> to) {
+        screen = to;
+    }
+
+    static void send(JSONObject event) {
+        if (screen != null) screen.accept(event);
+    }
+
+    static JSONObject event(String type) {
+        return put(new JSONObject(), "type", type);
+    }
+
+    static JSONObject put(JSONObject json, String name, Object value) {
+        try {
+            return json.put(name, value);
+        } catch (JSONException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    static void show(Line line) {
+        if (line.id() < nextId && !LINES.containsKey(line.id())) return;  // cleared or dropped
+        nextId = Math.max(nextId, line.id() + 1);
+        if (!LINES.containsKey(line.id()) && LINES.size() >= KEEP_LINES) {
+            LINES.remove(LINES.keySet().iterator().next());
+        }
+        LINES.put(line.id(), line);
+        send(put(event("line"), "line", line.json()));
+    }
+
+    static int nextId() {
+        return nextId;
+    }
+
+    static void live(List<Heard> now) {
+        live = now;
+        send(put(event("live"), "live", liveJson()));
+    }
+
+    static void state(State now, String message) {
+        state = now;
+        notice = message;
+        send(stateEvent());
+    }
+
+    static JSONObject stateEvent() {
+        return put(put(event("state"), "state", state.name().toLowerCase(java.util.Locale.ROOT)), "notice", notice);
+    }
+
+    static void clear() {
+        LINES.clear();
+        send(event("clear"));
+    }
+
+    static JSONArray linesJson() {
+        JSONArray all = new JSONArray();
+        LINES.values().forEach(line -> all.put(line.json()));
+        return all;
+    }
+
+    static JSONArray liveJson() {
+        JSONArray all = new JSONArray();
+        for (Heard h : live) {
+            all.put(put(put(put(new JSONObject(), "language", h.language()), "text", h.text()),
+                    "translation", h.translation()));
+        }
+        return all;
+    }
+}
