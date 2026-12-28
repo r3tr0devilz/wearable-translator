@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wearable-translator"
+version = "0.1.0"
+description = "Body-worn two-way Lithuanian/Slovak speech translator"
+requires-python = ">=3.11"
+dependencies = ["azure-cognitiveservices-speech>=1.43", "sounddevice>=0.4.6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+wearable-translator = "wearable_translator.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

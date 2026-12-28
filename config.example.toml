@@ -1,0 +1,31 @@
+# Copy to config.toml. The Azure key does NOT go here: set AZURE_SPEECH_KEY.
+
+[azure]
+region = "westeurope"
+
+[wearer]                         # the person wearing the board
+locale = "sk-SK"
+voice = "sk-SK-ViktoriaNeural"   # what the wearer hears (or sk-SK-LukasNeural)
+
+[others]                         # the people around them
+locale = "lt-LT"
+voice = "lt-LT-OnaNeural"        # what the others hear (or lt-LT-LeonasNeural)
+
+[audio]
+# Device names (or part of one) from `wearable-translator devices`.
+# Leave out to use the system default, which is handy on a laptop.
+microphone = "wt_mic"
+earpiece = "wt_ear"
+speaker = "wt_speaker"
+mic_gain = 8.0                   # small MEMS mics are quiet; use 1.0 on a laptop
+earpiece_volume = 0.3            # 0.0 to 1.0. Start low, it sits in your ear
+speaker_volume = 1.0
+
+[behaviour]
+echo_tail_seconds = 0.4          # keep the mic closed this long after the speaker stops
+max_age_seconds = 12.0           # skip translations that are older than this
+
+[board]
+enabled = true                   # false on a laptop
+button_pin = 17
+led_pin = 27
