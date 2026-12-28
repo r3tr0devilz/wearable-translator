@@ -60,7 +60,7 @@ marked **USB**, and power goes in **PWR IN**.
    ```bash
    sudo apt update
    sudo apt install -y git python3-venv python3-gpiozero python3-lgpio libportaudio2 alsa-utils
-   git clone https://github.com/r3tr0devilz/wearable-translator && cd wearable-translator
+   git clone https://github.com/r3tr0devilz/wearable-translator && cd wearable-translator/raspberry-pi
    python3 -m venv --system-site-packages .venv
    .venv/bin/pip install -e .
    cp config.example.toml config.toml      # choose the service

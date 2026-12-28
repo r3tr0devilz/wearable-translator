@@ -8,9 +8,9 @@ StartLimitIntervalSec=0
 [Service]
 User=pi
 SupplementaryGroups=audio gpio
-WorkingDirectory=/home/pi/wearable-translator
+WorkingDirectory=/home/pi/wearable-translator/raspberry-pi
 EnvironmentFile=/etc/wearable-translator.env
-ExecStart=/home/pi/wearable-translator/.venv/bin/wearable-translator -c config.toml run
+ExecStart=/home/pi/wearable-translator/raspberry-pi/.venv/bin/wearable-translator -c config.toml run
 Restart=on-failure
 RestartSec=5
 
