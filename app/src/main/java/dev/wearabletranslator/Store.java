@@ -44,7 +44,13 @@ final class Store {
             edit.putString("service", changes.optString("service"));
         }
         if (changes.has("speakerForMe")) edit.putBoolean("speakerForMe", changes.optBoolean("speakerForMe"));
+        if (changes.has("lendKey")) edit.putBoolean("lendKey", changes.optBoolean("lendKey"));
         edit.apply();
+    }
+
+    /** Whether phones without a key may use this phone's Soniox account. */
+    boolean lendKey() {
+        return prefs.getBoolean("lendKey", false);
     }
 
     String catalog() {

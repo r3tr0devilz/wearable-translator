@@ -32,6 +32,7 @@ final class Listener {
     private static final int KEEP_BYTES = RATE * 2 * 6;
 
     private final Config config;
+    private final java.util.function.Supplier<String> key;
     private final String url;
     private final Events events;
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
@@ -42,8 +43,9 @@ final class Listener {
     private boolean stopped;
     private int failures;
 
-    Listener(Config config, String url, Events events) {
+    Listener(Config config, java.util.function.Supplier<String> key, String url, Events events) {
         this.config = config;
+        this.key = key;
         this.url = url;
         this.events = events;
     }
@@ -51,7 +53,7 @@ final class Listener {
     synchronized void start() {
         if (stopped) return;
         Request request = new Request.Builder().url(url)
-                .header("Authorization", "Bearer " + config.sonioxKey()).build();
+                .header("Authorization", "Bearer " + key.get()).build();
         socket = Http.CLIENT.newWebSocket(request, new Connection());
     }
 

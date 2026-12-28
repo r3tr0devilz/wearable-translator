@@ -13,58 +13,102 @@ import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import java.io.Closeable;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 import okhttp3.Response;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /** Keeps translating with the screen locked. Its notification can mute and stop it. */
 public final class TranslatorService extends Service {
     static final String LISTEN = "listen";
     static final String MUTE = "mute";
     static final String STOP = "stop";
+    static final String CHANGED = "changed";
+    static final String HOST = "host";
+    static final String JOIN = "join";
+    private static final int LEND_SECONDS = 3600;
+    private static final int REJOIN_TRIES = 10;
     private static final String CHANNEL = "listening";
     private static final int NOTIFICATION = 1;
 
-    /** One stretch of listening. Muting ends it and listening again starts a new one. */
+    /**
+     * One conversation with fixed settings. On one phone, muting ends it. With several phones it
+     * goes on while muted, because you still want to hear the others.
+     */
     private final class Session implements Listener.Events {
         final Config config;
         final Conversation conversation;
-        final Listener listener;
-        final Sound.Mic mic;
+        private Listener listener;
+        private Sound.Mic mic;
+        private int turn;
+        private List<Heard> mine = List.of();
+        private final Map<String, Heard> theirs = new LinkedHashMap<>();
+        private long lastSent;
 
         Session(Config config) {
             this.config = config;
+            Room shared = room;
             conversation = new Conversation(config, Hub.nextId(),
                     (heard, target, earlier) -> TextTranslator.translate(config, heard, target, earlier),
                     this::speak, line -> Hub.MAIN.post(() -> Hub.show(line)), this::notice,
-                    SystemClock::elapsedRealtime);
-            listener = new Listener(config, Listener.URL, this);
-            mic = sound.new Mic(listener::push, this::onLevel, this::onFailed);
+                    SystemClock::elapsedRealtime, shared == null ? null : shared::say);
         }
 
-        void start() {
+        void openMic() {
+            closeMic();
+            int now = turn;
+            listener = new Listener(config, () -> listenKey(config), Listener.URL, new Listener.Events() {
+                @Override public void onHeard(Heard heard) { ifListening(now, () -> Session.this.onHeard(heard)); }
+                @Override public void onLive(List<Heard> live) { ifListening(now, () -> Session.this.onLive(live)); }
+                @Override public void onConnected(boolean yes) { ifListening(now, () -> Session.this.onConnected(yes)); }
+                @Override public void onFailed(String message) { ifListening(now, () -> Session.this.onFailed(message)); }
+            });
+            mic = sound.new Mic(listener::push, level -> ifListening(now, () -> onLevel(level)),
+                    message -> ifListening(now, () -> onFailed(message)));
             listener.start();
             mic.start();
         }
 
-        void close() {
+        void closeMic() {
+            turn++;
+            if (listener == null) return;
             mic.close();
             listener.stop();
+            listener = null;
+            onLive(List.of());
+        }
+
+        void close() {
+            closeMic();
             conversation.close();
         }
 
         private void speak(String text, String language, boolean toMe, Runnable started,
                            java.util.function.BooleanSupplier cancelled) throws java.io.IOException {
             if (toMe && !config.speakerForMe() && !sound.hasEarphones()) return;  // read it instead
-            try (Response voice = Voice.speak(Voice.TTS_URL, config.sonioxKey(), text, language,
+            try (Response voice = Voice.speak(Voice.TTS_URL, speakKey(config), text, language,
                     toMe ? config.myVoice() : config.theirVoice())) {
                 sound.play(voice.body().byteStream(), toMe, started, cancelled, this::notice);
             }
         }
 
-        /** Runs on the main thread, unless this session has ended in the meantime. */
+        /** Runs on the main thread, unless this conversation has ended in the meantime. */
         private void ifCurrent(Runnable action) {
             Hub.MAIN.post(() -> {
                 if (session == this) action.run();
+            });
+        }
+
+        private void ifListening(int when, Runnable action) {
+            ifCurrent(() -> {
+                if (turn == when) action.run();
             });
         }
 
@@ -73,32 +117,176 @@ public final class TranslatorService extends Service {
         }
 
         private void onLevel(double level) {
-            ifCurrent(() -> Hub.send(Hub.put(Hub.event("level"), "level", Math.round(level * 100) / 100.0)));
+            Hub.send(Hub.put(Hub.event("level"), "level", Math.round(level * 100) / 100.0));
         }
 
         @Override public void onHeard(Heard heard) {
-            ifCurrent(() -> conversation.handle(heard));
+            conversation.handle(heard);
         }
 
         @Override public void onLive(List<Heard> live) {
-            ifCurrent(() -> Hub.live(live));
+            mine = live;
+            if (room != null) {
+                mine = live.stream().filter(h -> h.language().equals(config.me())).collect(Collectors.toList());
+                long now = SystemClock.elapsedRealtime();
+                if (mine.isEmpty() || now - lastSent > 200) {  // Bluetooth is shared with the earphones
+                    lastSent = now;
+                    room.live(mine.isEmpty() ? new Heard(config.me(), "", "") : mine.get(mine.size() - 1));
+                }
+            }
+            showLive();
+        }
+
+        void onTheirLive(String from, Heard heard) {
+            if (heard.text().isEmpty()) theirs.remove(from);
+            else theirs.put(from, heard);
+            showLive();
+        }
+
+        private void showLive() {
+            JSONArray all = new JSONArray();
+            theirs.forEach((from, heard) -> all.put(json(heard, from, false)));
+            for (Heard heard : mine) all.put(json(heard, "", heard.language().equals(config.me())));
+            Hub.live(all);
+        }
+
+        private static JSONObject json(Heard heard, String from, boolean mine) {
+            JSONObject json = Hub.put(Hub.put(new JSONObject(), "mine", mine), "from", from);
+            Hub.put(json, "language", heard.language());
+            Hub.put(json, "text", heard.text());
+            return Hub.put(json, "translation", heard.translation());
         }
 
         @Override public void onConnected(boolean connected) {
-            ifCurrent(() -> {
-                Hub.state(connected ? Hub.State.LISTENING : Hub.State.CONNECTING, "");
-                showNotification();
-            });
+            Hub.state(connected ? Hub.State.LISTENING : Hub.State.CONNECTING, "");
+            showNotification();
         }
 
         @Override public void onFailed(String message) {
-            ifCurrent(() -> mute(message));
+            mute(message);
+        }
+    }
+
+    /** What the other phones say. Ignored once `closed`, because its threads may still be busy. */
+    private final class Phones implements Room.Events {
+        final String host;
+        boolean closed;
+        List<String> people = List.of();
+
+        Phones(String host) {
+            this.host = host;
+        }
+
+        private void run(Runnable action) {
+            Hub.MAIN.post(() -> {
+                if (!closed) action.run();
+            });
+        }
+
+        @Override public void onWelcome(String hostLanguage, String otherLanguage) {
+            run(() -> {
+                Store store = new Store(TranslatorService.this);
+                Config now = store.config();
+                boolean known = Set.of(now.me(), now.others()).equals(Set.of(hostLanguage, otherLanguage));
+                if (hostLanguage.equals(otherLanguage)) return;
+                if (!known || !rejoining) {  // the host speaks one of them, so you probably speak the other
+                    store.save(Hub.put(Hub.put(new JSONObject(), "me", otherLanguage), "others", hostLanguage));
+                }
+                rejoining = true;
+                triesLeft = REJOIN_TRIES;
+                newSession();
+                if (session.config.sonioxKey().isEmpty()) room.askForKeys();
+                Hub.phones(Hub.Phones.JOINED, people, "");
+                if (listenAfterJoining) listen();
+            });
+        }
+
+        @Override public void onPeople(List<String> names) {
+            run(() -> {
+                people = names;
+                Hub.phones(host == null ? Hub.Phones.HOSTING : Hub.Phones.JOINED, names, "");
+                if (session != null) {
+                    session.theirs.keySet().retainAll(names);
+                    session.showLive();
+                }
+            });
+        }
+
+        @Override public void onSaid(String from, Heard heard) {
+            run(() -> {
+                if (session == null) return;
+                session.onTheirLive(from, new Heard("", "", ""));
+                session.conversation.handleFrom(from, heard);
+            });
+        }
+
+        @Override public void onLive(String from, Heard heard) {
+            run(() -> {
+                if (session != null) session.onTheirLive(from, heard);
+            });
+        }
+
+        @Override public void onKeysWanted(Room.Peer guest) {
+            Store store = new Store(TranslatorService.this);
+            if (!store.lendKey()) {
+                guest.refuseKeys("Add your own Soniox key, or ask the other phone to share its account");
+                return;
+            }
+            String key = store.config().sonioxKey();
+            background.execute(() -> {
+                try {
+                    guest.lendKeys(Voice.temporaryKey(Voice.API_URL, key, "transcribe_websocket", LEND_SECONDS),
+                            Voice.temporaryKey(Voice.API_URL, key, "tts_rt", LEND_SECONDS), LEND_SECONDS);
+                } catch (java.io.IOException | RuntimeException e) {
+                    guest.refuseKeys("The other phone could not share its account: " + Conversation.explain(e));
+                }
+            });
+        }
+
+        @Override public void onKeys(String listen, String speak, int seconds) {
+            run(() -> {
+                borrowedListen = listen;
+                borrowedSpeak = speak;
+                Hub.state(Hub.state, "");
+                Hub.MAIN.postDelayed(() -> run(() -> room.askForKeys()), Math.max(60, seconds * 4L / 5) * 1000);
+                if (waitingForKeys) listen();
+            });
+        }
+
+        @Override public void onKeysRefused(String why) {
+            run(() -> {
+                waitingForKeys = false;
+                Hub.state(Hub.state == Hub.State.CONNECTING ? Hub.State.MUTED : Hub.state, why);
+            });
+        }
+
+        @Override public void onLost() {
+            run(() -> {
+                listenAfterJoining = Hub.state == Hub.State.LISTENING || Hub.state == Hub.State.CONNECTING;
+                closed = true;
+                end();
+                room = null;
+                Hub.state(Hub.State.MUTED, "");
+                join(host);
+            });
         }
     }
 
     private Sound sound;
     private Session session;
     private PowerManager.WakeLock awake;
+    private final ExecutorService background = Executors.newCachedThreadPool();
+
+    // Several phones
+    private volatile Room room;
+    private Phones phones;
+    private Closeable door;
+    private volatile String borrowedListen = "";
+    private volatile String borrowedSpeak = "";
+    private boolean waitingForKeys;
+    private boolean listenAfterJoining;
+    private boolean rejoining;
+    private int triesLeft;
 
     static Intent intent(Context context, String action) {
         return new Intent(context, TranslatorService.class).setAction(action);
@@ -114,37 +302,184 @@ public final class TranslatorService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
-        String action = intent == null ? STOP : intent.getAction();
-        if (LISTEN.equals(action)) listen();
-        else if (MUTE.equals(action)) mute("");
-        else stop();
+        String action = intent == null || intent.getAction() == null ? STOP : intent.getAction();
+        switch (action) {
+            case LISTEN -> listen();
+            case MUTE -> {
+                listenAfterJoining = false;
+                mute("");
+            }
+            case CHANGED -> changed();
+            case HOST -> host();
+            case JOIN -> {
+                leave();
+                if (foreground()) {
+                    triesLeft = 0;
+                    Hub.state(Hub.State.MUTED, "");
+                    join(intent.getStringExtra("address"));
+                }
+            }
+            default -> stop();
+        }
         return START_NOT_STICKY;
     }
 
     private void listen() {
-        end();
-        Config config = new Store(this).config();
+        if (Hub.phones == Hub.Phones.JOINING) {
+            foreground();
+            return;
+        }
+        if (room == null) end();
+        Config config = room == null ? new Store(this).config() : session.config;
         Hub.state(Hub.State.CONNECTING, "");
         if (!foreground()) return;
-        String problem = config.problem();
+        boolean borrows = phones != null && phones.host != null && config.sonioxKey().isEmpty();
+        waitingForKeys = borrows && borrowedListen.isEmpty();
+        if (waitingForKeys) {
+            room.askForKeys();  // listens as soon as they arrive
+            return;
+        }
+        String problem = borrows ? null : config.problem();
         if (problem != null) {
-            stop();
-            Hub.state(Hub.State.OFF, problem);
+            if (room == null) stop();
+            Hub.state(room == null ? Hub.State.OFF : Hub.State.MUTED, problem);
             return;
         }
         awake.acquire();
-        session = new Session(config);
-        session.start();
+        if (room == null) session = new Session(config);
+        session.openMic();
     }
 
     private void mute(String notice) {
-        end();
+        waitingForKeys = false;
+        if (room == null) end();
+        else if (session != null) session.closeMic();
         Hub.state(Hub.State.MUTED, notice);
         foreground();
     }
 
-    private void stop() {
+    /** Uses new settings from now on. */
+    private void changed() {
+        if (Hub.phones == Hub.Phones.JOINING) return;
+        boolean listening = Hub.state == Hub.State.LISTENING || Hub.state == Hub.State.CONNECTING;
+        if (room != null && session != null) newSession();
+        if (listening) listen();
+        else if (room == null) stop();
+    }
+
+    private void newSession() {
+        if (session != null) session.close();
+        Config config = new Store(this).config();
+        session = new Session(config.sonioxKey().isEmpty() ? config.borrowing() : config);
+        session.showLive();
+        Hub.send(Hub.put(Hub.put(Hub.event("pair"), "me", config.me()), "others", config.others()));
+    }
+
+    // Several phones
+
+    private void host() {
+        leave();
+        if (!foreground()) return;
+        Config config = new Store(this).config();
+        String problem = config.problem();
+        try {
+            if (problem != null) throw new java.io.IOException(problem);
+            Bluetooth bluetooth = new Bluetooth(this);
+            Phones events = new Phones(null);
+            Room hosted = Room.host(bluetooth.name(), config.me(), config.others(), events);
+            door = bluetooth.host(phone -> {
+                try {
+                    hosted.add(phone);
+                } catch (java.io.IOException e) {
+                    // it left again
+                }
+            }, () -> events.run(() -> {
+                stop();
+                Hub.phones(Hub.Phones.OFF, List.of(), "Bluetooth was turned off");
+            }));
+            phones = events;
+            room = hosted;
+        } catch (java.io.IOException | RuntimeException e) {
+            stop();
+            Hub.phones(Hub.Phones.OFF, List.of(), Conversation.explain(e));
+            return;
+        }
+        awake.acquire();
+        newSession();
+        Hub.phones(Hub.Phones.HOSTING, List.of(), "");
+        Hub.state(Hub.State.MUTED, "");
+        showNotification();
+    }
+
+    private void join(String address) {
+        Phones events = new Phones(address);
+        phones = events;
+        awake.acquire();
+        Hub.phones(Hub.Phones.JOINING, List.of(), "");
+        Bluetooth bluetooth = new Bluetooth(this);
+        background.execute(() -> {
+            try {
+                Room.Link link = bluetooth.join(address);
+                Hub.MAIN.post(() -> {
+                    try {
+                        if (events.closed) link.close();
+                        else room = Room.join(bluetooth.name(), link, events);
+                    } catch (java.io.IOException e) {
+                        events.run(() -> notJoined(address, e));
+                    }
+                });
+            } catch (java.io.IOException | RuntimeException e) {
+                events.run(() -> notJoined(address, e));
+            }
+        });
+    }
+
+    private void notJoined(String address, Exception why) {
+        if (triesLeft-- > 0) {
+            phones.closed = true;
+            Phones waiting = phones = new Phones(address);
+            Hub.MAIN.postDelayed(() -> waiting.run(() -> join(address)), 3000);
+            return;
+        }
+        stop();
+        Hub.phones(Hub.Phones.OFF, List.of(), Conversation.explain(why));
+    }
+
+    /** Ends the connection to other phones, if there is one. */
+    private void leave() {
         end();
+        if (phones != null) phones.closed = true;
+        phones = null;
+        if (door != null) {
+            try {
+                door.close();
+            } catch (java.io.IOException e) {
+                // closed already
+            }
+            door = null;
+        }
+        if (room != null) room.close();
+        room = null;
+        borrowedListen = "";
+        borrowedSpeak = "";
+        waitingForKeys = false;
+        listenAfterJoining = false;
+        rejoining = false;
+        Hub.phones(Hub.Phones.OFF, List.of(), "");
+    }
+
+    private String listenKey(Config config) {
+        return config.sonioxKey().isEmpty() ? borrowedListen : config.sonioxKey();
+    }
+
+    private String speakKey(Config config) throws java.io.IOException {
+        String key = config.sonioxKey().isEmpty() ? borrowedSpeak : config.sonioxKey();
+        if (key.isEmpty()) throw new java.io.IOException("No Soniox key to speak with. Read it here instead");
+        return key;
+    }
+
+    private void stop() {
+        leave();
         Hub.state(Hub.State.OFF, "");
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
@@ -155,7 +490,7 @@ public final class TranslatorService extends Service {
         session = null;
         if (ending != null) ending.close();
         if (awake.isHeld()) awake.release();
-        Hub.live(List.of());
+        Hub.live(new JSONArray());
     }
 
     /** Android only allows the microphone in the background with a notification. */
@@ -189,7 +524,7 @@ public final class TranslatorService extends Service {
                 .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
-                .setContentText(muted ? "No sound is being sent" : "Sound around you is being translated")
+                .setContentText(muted ? room != null ? "You still hear the other phones" : "No sound is being sent" : "Sound around you is being translated")
                 .setContentIntent(open).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE)
                 .addAction(action(muted ? "Listen" : "Mute", muted ? LISTEN : MUTE))
                 .addAction(action("Stop", STOP)).build();
@@ -206,7 +541,10 @@ public final class TranslatorService extends Service {
     }
 
     @Override public void onDestroy() {
-        end();
+        String problem = Hub.phonesEvent().optString("problem");
+        leave();
+        Hub.phones(Hub.Phones.OFF, List.of(), problem);
+        background.shutdown();
         Hub.state(Hub.State.OFF, Hub.notice);
     }
 

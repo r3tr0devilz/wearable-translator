@@ -22,7 +22,8 @@ import org.junit.runner.RunWith;
 /** The parts that need a real Android: the screen, key storage, sound and the service. */
 @RunWith(AndroidJUnit4.class)
 public class PhoneTest {
-    @Rule public final GrantPermissionRule mic = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO);
+    @Rule public final GrantPermissionRule mic = GrantPermissionRule.grant(
+            Manifest.permission.RECORD_AUDIO, Manifest.permission.BLUETOOTH_CONNECT);
     private final Instrumentation device = InstrumentationRegistry.getInstrumentation();
     private final Context context = device.getTargetContext();
     private Activity activity;
@@ -62,7 +63,7 @@ public class PhoneTest {
     @Test public void theScreenShowsAConversation() throws Exception {
         waitForPage("document.getElementById('lang-me').innerText", "Sloven");
         waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
-        device.runOnMainSync(() -> Hub.show(new Line(Hub.nextId(), false, "lt", "sk", "Laba diena",
+        device.runOnMainSync(() -> Hub.show(new Line(Hub.nextId(), false, "", "lt", "sk", "Laba diena",
                 "Dobr\u00fd de\u0148", Line.Status.DONE)));
         waitForPage("document.getElementById('say-me').innerText", "Dobr\u00fd de\u0148");
         waitForPage("document.getElementById('say-others').innerText", "Laba diena");
@@ -82,6 +83,24 @@ public class PhoneTest {
         context.startForegroundService(TranslatorService.intent(context, TranslatorService.LISTEN));
         waitForPage("document.querySelector('#you .status').innerText", "Add your Soniox key");
         page("Android.send('key', JSON.stringify({name: 'claude', value: 'x'}))");
+        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+    }
+
+    /** An emulator may have no Bluetooth. Then the app has to say so. */
+    @Test public void otherPhonesCanBeAwaited() throws Exception {
+        waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
+        new Store(context).saveKey("soniox", "not a real key");
+        page("document.getElementById('to-many').click()");
+        try {
+            waitForPage("document.getElementById('connect').innerText", "A phone and earphones");
+            Thread.sleep(1000);  // leaving the other mode stops the service first
+            page("Android.send('host', '{}')");
+            waitForPage("/Waiting for the other phones|Turn on Bluetooth/.test(document.getElementById('connect').innerText)", "true");
+            page("Android.send('stop', '{}')");
+            waitForPage("document.getElementById('connect').innerText", "A phone and earphones");
+        } finally {
+            page("document.getElementById('to-one').click()");
+        }
         waitForPage("document.querySelector('#you .status').innerText", "Tap to start");
     }
 

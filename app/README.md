@@ -4,8 +4,8 @@ Translates a conversation between two languages, live, on your phone. You hear t
 your earphones, in your language. They hear you from the phone's loudspeaker, in theirs. It starts
 with Slovak and Lithuanian and works with about 60 languages.
 
-**Status:** new. Tested with simulated services and on an Android emulator, not yet with real
-speech or a real phone.
+**Status:** new. Tested with simulated services, simulated connections and an Android emulator, not
+yet with real speech, real phones or real Bluetooth.
 
 ## Install
 
@@ -33,11 +33,31 @@ Android then refuses to install over the old one, so uninstall it first and ente
 
 Best results come from holding the phone or laying it on the table. A pocket muffles the mic.
 
+## Several phones
+
+With a phone and earphones for each person, voices mix less: each phone listens only for its own
+person's language, and translations go to the earphones instead of the loudspeaker.
+
+1. Pair the phones with each other once, in Android's Bluetooth settings.
+2. In the app, tap **Several phones** on every phone.
+3. On one phone, tap **Wait for the others**. On the others, tap that phone's name.
+4. Everyone taps the big button to speak. Muted phones still hear the others.
+
+Up to five phones can join, and everyone speaks one of the first phone's two languages. Each phone
+needs internet. A phone without a Soniox key can use the first phone's account if that phone turns
+on **Share my Soniox account**. It gets temporary keys that expire after an hour, never the real
+one, and the first phone pays for the use.
+
+If two people who speak the same language sit close together, both phones may hear both of them, so
+a sentence can appear twice.
+
 ## Privacy
+
 
 While listening, sound around you goes to Soniox, and the text also goes to Anthropic or OpenAI if
 you choose them. Tell the people around you. The app keeps the conversation in memory only. Your
-keys are encrypted on the phone and are left out of backups.
+keys are encrypted on the phone and are left out of backups. With several phones, sentences also go to
+the connected phones over encrypted Bluetooth.
 
 ## Signing
 
@@ -66,6 +86,7 @@ Open this folder in Android Studio, or with the Android SDK installed:
 | Speech, translation and the order of things. Plain Java, tested without Android | `Listener` `Sentences` `Voice` `TextTranslator` `Conversation` |
 | Microphone, earphones and loudspeaker | `Sound` |
 | Keeps working with the screen locked | `TranslatorService` |
+| Several phones: what they tell each other, and the Bluetooth connection | `Room` `Bluetooth` |
 | Settings and encrypted keys | `Store` |
 | The screen, which also runs in a browser as a demo | `MainActivity` `Hub` `assets/ui/index.html` |
 

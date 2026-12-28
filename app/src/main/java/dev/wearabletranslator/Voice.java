@@ -49,6 +49,20 @@ final class Voice {
         }
     }
 
+    /** A key for another phone that stops working after `seconds`. The use is billed to `key`. */
+    static String temporaryKey(String api, String key, String use, int seconds) throws IOException {
+        try {
+            JSONObject body = new JSONObject().put("usage_type", use).put("expires_in_seconds", seconds);
+            String lent = Http.json(Http.CLIENT, new Request.Builder().url(api + "/auth/temporary-api-key")
+                    .header("Authorization", "Bearer " + key).post(Http.body(body)).build(), "Soniox")
+                    .optString("api_key");
+            if (lent.isEmpty()) throw new IOException("Soniox returned no temporary key");
+            return lent;
+        } catch (JSONException e) {
+            throw new IOException(e);
+        }
+    }
+
     private static JSONObject get(String url, String key) throws IOException {
         return Http.json(Http.CLIENT, new Request.Builder().url(url)
                 .header("Authorization", "Bearer " + key).build(), "Soniox");

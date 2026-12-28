@@ -68,7 +68,7 @@ public class CoreTest {
     }
 
     private Listener listener(Config config, Log log) {
-        return new Listener(config, server.url("/ws").toString().replace("http", "ws"), log);
+        return new Listener(config, config::sonioxKey, server.url("/ws").toString().replace("http", "ws"), log);
     }
 
     private MockResponse soniox(BlockingQueue<Object> received, String... replies) {
@@ -171,7 +171,7 @@ public class CoreTest {
 
     private Conversation conversation(Conversation.Translator translator, Conversation.Speaker speaker) {
         return new Conversation(config("soniox"), 1, translator, speaker,
-                l -> shown.add(l.id() + " " + l.status()), problems::add, now::get);
+                l -> shown.add(l.id() + " " + l.status()), problems::add, now::get, null);
     }
 
     private void eventually(BooleanSupplierX done) throws Exception {
@@ -229,6 +229,111 @@ public class CoreTest {
         c.handle(HELLO);
         c.handle(HELLO);
         eventually(() -> shown.contains("2 LATE"));
+    }
+
+    // Several phones
+
+    /** One phone in a test: its room, conversation, and what it reported. */
+    private final class Phone implements Room.Events {
+        final BlockingQueue<String> log = new LinkedBlockingQueue<>();
+        final Config config;
+        Room room;
+        Conversation conversation;
+
+        Phone(String me, String others) {
+            config = new Config(me, others, "soniox", "", "", true, "k", "", "");
+            conversation = new Conversation(config, 1, null, (text, language, toMe, started, cancelled) ->
+                    log.add("ears " + language + " " + text + " " + toMe), l -> { }, log::add, now::get, h -> room.say(h));
+        }
+
+        public void onWelcome(String a, String b) { log.add("welcome " + a + " " + b); }
+        public void onPeople(List<String> names) { log.add("people " + names); }
+        public void onSaid(String from, Heard heard) {
+            log.add("said " + from);
+            conversation.handleFrom(from, heard);
+        }
+        public void onLive(String from, Heard heard) { log.add("live " + from + " " + heard.text()); }
+        public void onKeysWanted(Room.Peer guest) { guest.lendKeys("L", "S", 60); }
+        public void onKeys(String l, String s, int seconds) { log.add("keys " + l + s + seconds); }
+        public void onKeysRefused(String why) { log.add(why); }
+        public void onLost() { log.add("lost"); }
+
+        void expect(String event) throws InterruptedException {
+            List<String> seen = new ArrayList<>();
+            for (String e; (e = log.poll(5, TimeUnit.SECONDS)) != null; seen.add(e)) if (e.equals(event)) return;
+            fail("no '" + event + "' in " + seen);
+        }
+    }
+
+    private static Room.Link link(java.net.Socket socket) {
+        return new Room.Link() {
+            public java.io.InputStream input() throws IOException { return socket.getInputStream(); }
+            public java.io.OutputStream output() throws IOException { return socket.getOutputStream(); }
+            public void close() throws IOException { socket.close(); }
+        };
+    }
+
+    @Test public void phonesShareSentencesAndKeys() throws Exception {
+        try (java.net.ServerSocket door = new java.net.ServerSocket(0)) {
+            Phone host = new Phone("sk", "lt"), one = new Phone("lt", "sk"), two = new Phone("sk", "lt");
+            host.room = Room.host("Host", "sk", "lt", host);
+            one.room = Room.join("One", link(new java.net.Socket("127.0.0.1", door.getLocalPort())), one);
+            host.room.add(link(door.accept()));
+            one.expect("welcome sk lt");
+            host.expect("people [One]");
+            two.room = Room.join("Two", link(new java.net.Socket("127.0.0.1", door.getLocalPort())), two);
+            host.room.add(link(door.accept()));
+            host.expect("people [One, Two]");
+            one.expect("people [Host, Two]");
+
+            // The guest's sentence reaches everyone else, through the host.
+            one.conversation.handle(HELLO);
+            host.expect("ears sk Dobr\u00fd de\u0148 true");
+            two.expect("ears sk Dobr\u00fd de\u0148 true");
+            host.conversation.handle(new Heard("sk", "Ahoj", "Labas"));
+            one.expect("ears lt Labas true");
+            two.expect("said Host");
+            // Same language: shown, not repeated. The other person's voice in my mic: ignored.
+            host.conversation.handle(HELLO);
+            one.room.live(new Heard("lt", "Kaip", ""));
+            two.expect("live One Kaip");
+            assertNull(two.log.poll(200, TimeUnit.MILLISECONDS));
+
+            one.room.askForKeys();
+            one.expect("keys LS60");
+            two.room.close();
+            host.expect("people [One]");
+            host.room.close();
+            one.expect("lost");
+        }
+    }
+
+    @Test public void nonsenseFromAnotherPhoneEndsOnlyThatConnection() throws Exception {
+        try (java.net.ServerSocket door = new java.net.ServerSocket(0)) {
+            Phone host = new Phone("sk", "lt");
+            host.room = Room.host("Host", "sk", "lt", host);
+            java.net.Socket bad = new java.net.Socket("127.0.0.1", door.getLocalPort());
+            host.room.add(link(door.accept()));
+            bad.getOutputStream().write("{\"type\":\"say\",\"text\":\"no hello\"}\n".getBytes());
+            host.expect("people []");
+            java.net.Socket big = new java.net.Socket("127.0.0.1", door.getLocalPort());
+            host.room.add(link(door.accept()));
+            try {
+                big.getOutputStream().write(new byte[100_000]);
+            } catch (IOException expected) {
+                // hung up on us
+            }
+            host.expect("people []");
+            host.room.close();
+        }
+    }
+
+    @Test public void temporaryKeysAreRequested() throws Exception {
+        server.enqueue(new MockResponse().setBody("{\"api_key\":\"temp\",\"expires_at\":\"x\"}"));
+        assertEquals("temp", Voice.temporaryKey(server.url("/v1").toString(), "key", "tts_rt", 3600));
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/v1/auth/temporary-api-key", request.getPath());
+        assertEquals("tts_rt", new JSONObject(request.getBody().readUtf8()).getString("usage_type"));
     }
 
     @Test public void setupProblemsAreNamed() {

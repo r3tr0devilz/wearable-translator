@@ -13,6 +13,11 @@ record Config(String me, String others, String service, String myVoice, String t
         return !service.equals("soniox");
     }
 
+    /** For a phone that borrows its Soniox key from the host. */
+    Config borrowing() {
+        return new Config(me, others, "soniox", myVoice, theirVoice, speakerForMe, "", "", "");
+    }
+
     /** What is missing before this can run, or null. */
     String problem() {
         if (me.equals(others)) return "Pick two different languages";

@@ -17,10 +17,16 @@ import org.json.JSONObject;
 final class Hub {
     enum State { OFF, CONNECTING, LISTENING, MUTED }
 
+    /** The connection to other phones. HOSTING may still be waiting for the first one. */
+    enum Phones { OFF, HOSTING, JOINING, JOINED }
+
     static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final int KEEP_LINES = 200;
     private static final Map<Integer, Line> LINES = new LinkedHashMap<>();
-    private static List<Heard> live = List.of();
+    private static JSONArray live = new JSONArray();
+    static Phones phones = Phones.OFF;
+    private static List<String> people = List.of();
+    private static String phonesProblem = "";
     private static int nextId = 1;
     static State state = State.OFF;
     static String notice = "";
@@ -62,9 +68,22 @@ final class Hub {
         return nextId;
     }
 
-    static void live(List<Heard> now) {
+    /** `now` holds {mine, from, language, text, translation} for everyone speaking. */
+    static void live(JSONArray now) {
         live = now;
-        send(put(event("live"), "live", liveJson()));
+        send(put(event("live"), "live", live));
+    }
+
+    static void phones(Phones now, List<String> names, String problem) {
+        phones = now;
+        people = List.copyOf(names);
+        phonesProblem = problem;
+        send(phonesEvent());
+    }
+
+    static JSONObject phonesEvent() {
+        return put(put(put(event("phones"), "state", phones.name().toLowerCase(java.util.Locale.ROOT)),
+                "people", new JSONArray(people)), "problem", phonesProblem);
     }
 
     static void state(State now, String message) {
@@ -89,11 +108,6 @@ final class Hub {
     }
 
     static JSONArray liveJson() {
-        JSONArray all = new JSONArray();
-        for (Heard h : live) {
-            all.put(put(put(put(new JSONObject(), "language", h.language()), "text", h.text()),
-                    "translation", h.translation()));
-        }
-        return all;
+        return live;
     }
 }

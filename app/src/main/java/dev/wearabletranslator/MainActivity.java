@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -39,6 +40,8 @@ public final class MainActivity extends Activity {
     private Store store;
     private AudioManager audio;
     private JSONObject pageInsets;
+    private Intent afterPermission;
+    private boolean pairedWanted;
 
     private final AudioDeviceCallback devices = new AudioDeviceCallback() {
         @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added) { sendEarphones(); }
@@ -158,6 +161,7 @@ public final class MainActivity extends Activity {
         Hub.put(event, "myVoice", config.myVoice());
         Hub.put(event, "theirVoice", config.theirVoice());
         Hub.put(event, "speakerForMe", config.speakerForMe());
+        Hub.put(event, "lendKey", store.lendKey());
         JSONObject keys = new JSONObject();
         Hub.put(keys, "soniox", !config.sonioxKey().isEmpty());
         Hub.put(keys, "claude", !config.claudeKey().isEmpty());
@@ -194,18 +198,32 @@ public final class MainActivity extends Activity {
             case "ready" -> {
                 if (pageInsets != null) toPage(pageInsets);
                 sendSettings("hello");
+                Hub.send(Hub.phonesEvent());
                 Hub.send(Hub.stateEvent());
             }
             case "bars" -> barIcons(message.optBoolean("dark"));
-            case "listen" -> listen();
+            case "listen" -> startWithMic(TranslatorService.intent(this, TranslatorService.LISTEN));
+            case "host" -> startWithMic(TranslatorService.intent(this, TranslatorService.HOST));
+            case "join" -> startWithMic(TranslatorService.intent(this, TranslatorService.JOIN)
+                    .putExtra("address", message.optString("address")));
+            case "paired" -> {
+                pairedWanted = true;
+                if (Build.VERSION.SDK_INT >= 31 && !bluetoothAllowed()) {
+                    requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, 2);
+                } else {
+                    sendPaired();
+                }
+            }
+            case "bluetooth" -> startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
             case "mute" -> startService(TranslatorService.intent(this, TranslatorService.MUTE));
             case "stop" -> startService(TranslatorService.intent(this, TranslatorService.STOP));
             case "clear" -> Hub.clear();
             case "save" -> {
                 store.save(message);
                 sendSettings("settings");
-                boolean running = Hub.state == Hub.State.LISTENING || Hub.state == Hub.State.CONNECTING;
-                if (running) listen();  // starts again with the new settings
+                if (Hub.state != Hub.State.OFF) {
+                    startService(TranslatorService.intent(this, TranslatorService.CHANGED));
+                }
             }
             case "key" -> saveKey(message.optString("name"), message.optString("value").trim());
             default -> throw new IllegalArgumentException(type);
@@ -246,27 +264,63 @@ public final class MainActivity extends Activity {
         Hub.send(Hub.put(Hub.put(Hub.event("key"), "name", name), "problem", problem));
     }
 
-    private void listen() {
+    /** Asks for the permissions first if needed, then sends this to the service. */
+    private void startWithMic(Intent service) {
         List<String> missing = new ArrayList<>();
         if (!granted(Manifest.permission.RECORD_AUDIO)) missing.add(Manifest.permission.RECORD_AUDIO);
-        if (!missing.isEmpty()) {
-            if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
-                missing.add(Manifest.permission.POST_NOTIFICATIONS);
-            }
-            requestPermissions(missing.toArray(new String[0]), 1);
+        if (!TranslatorService.LISTEN.equals(service.getAction()) && !bluetoothAllowed()) {
+            missing.add(Manifest.permission.BLUETOOTH_CONNECT);
+        }
+        if (missing.isEmpty()) {
+            startForegroundService(service);
             return;
         }
-        startForegroundService(TranslatorService.intent(this, TranslatorService.LISTEN));
+        if (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
+            missing.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        afterPermission = service;
+        requestPermissions(missing.toArray(new String[0]), 1);
     }
 
     private boolean granted(String permission) {
         return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean bluetoothAllowed() {
+        return Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_CONNECT);
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         super.onRequestPermissionsResult(code, names, results);
-        if (results.length == 0) return;  // interrupted
-        if (granted(Manifest.permission.RECORD_AUDIO)) listen();
-        else Hub.state(Hub.State.OFF, "Allow the microphone in Android's app settings to translate speech");
+        sendPaired();
+        Intent next = afterPermission;
+        afterPermission = null;
+        if (results.length == 0 || next == null) return;  // interrupted
+        if (!granted(Manifest.permission.RECORD_AUDIO)) {
+            Hub.state(Hub.state, "Allow the microphone in Android's app settings to translate speech");
+        } else if (TranslatorService.LISTEN.equals(next.getAction()) || bluetoothAllowed()) {
+            startForegroundService(next);
+        }
+    }
+
+    /** The phones you could join. Also tells the page what is still missing. */
+    private void sendPaired() {
+        JSONObject event = Hub.put(Hub.event("paired"), "allowed", bluetoothAllowed());
+        JSONArray list = new JSONArray();
+        if (bluetoothAllowed()) {
+            Bluetooth bluetooth = new Bluetooth(this);
+            Hub.put(event, "on", bluetooth.on());
+            Hub.put(event, "name", bluetooth.name());
+            for (Bluetooth.Phone phone : bluetooth.paired()) {
+                list.put(Hub.put(Hub.put(new JSONObject(), "name", phone.name()), "address", phone.address()));
+            }
+        }
+        Hub.send(Hub.put(event, "phones", list));
+    }
+
+    /** You may just have paired a phone in Android's settings. */
+    @Override protected void onResume() {
+        super.onResume();
+        if (pairedWanted) sendPaired();
     }
 }

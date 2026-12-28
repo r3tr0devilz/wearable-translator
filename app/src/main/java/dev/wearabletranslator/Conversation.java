@@ -9,7 +9,12 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
-/** Takes finished sentences, translates them in order and has them spoken to the right person. */
+/**
+ * Takes finished sentences, translates them in order and has them spoken to the right person.
+ *
+ * With other phones connected, each phone only listens to its own person. Their sentences go to
+ * the other phones instead of to the loudspeaker, and what comes back is spoken in the earphones.
+ */
 final class Conversation {
     interface Translator {
         String translate(Heard heard, String target, List<Heard> earlier) throws IOException;
@@ -34,12 +39,16 @@ final class Conversation {
     private final Consumer<String> problem;
     private final LongSupplier clock;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    /** Separate, so sending does not wait until the earphones have finished speaking. */
+    private final ExecutorService sender = Executors.newSingleThreadExecutor();
+    private final Consumer<Heard> phones;
     private final ArrayDeque<Heard> earlier = new ArrayDeque<>();
     private volatile int generation;
     private int nextId;
 
     Conversation(Config config, int firstId, Translator translator, Speaker speaker,
-                 Consumer<Line> show, Consumer<String> problem, LongSupplier clock) {
+                 Consumer<Line> show, Consumer<String> problem, LongSupplier clock,
+                 Consumer<Heard> phones) {
         this.config = config;
         this.nextId = firstId;
         this.translator = translator;
@@ -47,22 +56,39 @@ final class Conversation {
         this.show = show;
         this.problem = problem;
         this.clock = clock;
+        this.phones = phones;
     }
 
     /** Speech in a language that is neither of the two is ignored. */
     synchronized void handle(Heard heard) {
         boolean mine = heard.language().equals(config.me());
         if (!mine && !heard.language().equals(config.others())) return;
+        if (!mine && phones != null) return;  // the other person's own phone hears them better
         String target = mine ? config.others() : config.me();
-        Line line = new Line(nextId++, mine, heard.language(), target, heard.text(),
+        Line line = new Line(nextId++, mine, "", heard.language(), target, heard.text(),
                 heard.translation(), heard.translation().isEmpty() ? Line.Status.TRANSLATING : Line.Status.READY);
+        queue(line, heard, mine && phones != null ? sender : worker);
+    }
+
+    /** A sentence from another phone, already translated there. */
+    synchronized void handleFrom(String person, Heard heard) {
+        if (heard.text().isEmpty()) return;
+        boolean understood = heard.language().equals(config.me());
+        if (!understood && (!heard.language().equals(config.others()) || heard.translation().isEmpty())) return;
+        Line line = new Line(nextId++, false, person, heard.language(), understood ? config.others() : config.me(),
+                heard.text(), heard.translation(), understood ? Line.Status.DONE : Line.Status.READY);
+        if (understood) show.accept(line);
+        else queue(line, heard, worker);
+    }
+
+    private void queue(Line line, Heard heard, ExecutorService on) {
         List<Heard> context = new ArrayList<>(earlier);
         earlier.add(heard);
         if (earlier.size() > CONTEXT) earlier.remove();
         int from = generation;
         long since = clock.getAsLong();
         show.accept(line);
-        worker.execute(() -> work(line, heard, context, from, since));
+        on.execute(() -> work(line, heard, context, from, since));
     }
 
     /** Stops the current sentence and forgets the ones that are waiting. */
@@ -73,6 +99,7 @@ final class Conversation {
     void close() {
         discardPending();
         worker.shutdown();
+        sender.shutdown();
     }
 
     private void work(Line line, Heard heard, List<Heard> context, int from, long since) {
@@ -91,7 +118,9 @@ final class Conversation {
                 line = line.translated(text);
                 show.accept(line);
             }
-            if (from == generation) {
+            if (from == generation && line.mine() && phones != null) {
+                phones.accept(new Heard(line.source(), line.original(), line.translation()));
+            } else if (from == generation) {
                 Line spoken = line.with(Line.Status.SPEAKING);
                 speaker.speak(line.translation(), line.target(), !line.mine(),
                         () -> show.accept(spoken), () -> from != generation);
