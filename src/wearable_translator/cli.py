@@ -1,5 +1,6 @@
 import argparse
 import logging
+import os
 import signal
 import sys
 import threading
@@ -10,6 +11,7 @@ from dataclasses import replace
 
 from . import config as config_module
 from . import services
+from .app import AppServer, make_code
 from .audio import CHUNK_FRAMES, RATE, Player, open_microphone
 from .core import CONTEXT_SENTENCES, Heard, Output, Session, route
 
@@ -67,8 +69,12 @@ def run(config) -> int:
         errors.append(message)
         done.set()
 
+    app = None
+    if config.app.enabled:
+        app = AppServer(config, make_code(os.environ.get("TRANSLATOR_APP_CODE", "")),
+                        lambda on: switch(on))
     session = Session(config, services.synthesizer(config), Player(config.audio),
-                      services.translator(config))
+                      services.translator(config), show=app.show if app else lambda line: None)
     listener = services.listener(config, lambda heard: device.on_heard(heard), fail)
 
     set_led, button = (lambda on: None), None
@@ -78,23 +84,35 @@ def run(config) -> int:
         set_led = lambda on: led.on() if on else led.off()  # noqa: E731
         button = Button(config.board.button_pin, bounce_time=0.05)
 
-    device = Device(listener, session, set_led)
+    def show_listening(on: bool) -> None:
+        set_led(on)
+        if app:
+            app.set_listening(on)
 
-    def toggle() -> None:
+    device = Device(listener, session, show_listening)
+
+    def switch(on: bool | None = None) -> None:
+        """Turn listening on or off, or flip it when `on` is not given."""
         try:
-            device.toggle()
+            device.toggle() if on is None else device.set_listening(on)
         except Exception as exc:
             fail(f"could not switch listening: {exc}")
 
     if button is not None:
-        button.when_pressed = toggle
+        button.when_pressed = lambda: switch()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: done.set())
 
-    with open_microphone(config.audio, device.on_audio):
-        device.set_listening(True)
-        done.wait()
-        device.set_listening(False)
+    if app:
+        app.start()
+    try:
+        with open_microphone(config.audio, device.on_audio):
+            device.set_listening(True)
+            done.wait()
+            device.set_listening(False)
+    finally:
+        if app:
+            app.close()
     if errors:
         # Exit instead of retrying here: systemd restarts us with a clean state.
         log.error("stopped: %s", errors[0])
@@ -189,6 +207,17 @@ def compare(config, path: str) -> int:
     return 1 if failed else 0
 
 
+def demo(config) -> int:
+    server = AppServer(config, code=None, on_switch=None)
+    server.start()
+    print("Press Ctrl+C to stop.")
+    try:
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        server.close()
+    return 0
+
+
 def tone(config, output: Output) -> int:
     """Half a second of beep, to check wiring and volume."""
     import math
@@ -205,7 +234,9 @@ def main(argv=None) -> int:
                         help="use this service instead of the one in the config")
     parser.add_argument("-v", "--verbose", action="store_true")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("run", help="start translating")
+    p = commands.add_parser("run", help="start translating")
+    p.add_argument("--app", action="store_true", help="also show the conversation in the app")
+    commands.add_parser("demo", help="try the app with a sample conversation, no keys needed")
     commands.add_parser("devices", help="list audio devices")
     p = commands.add_parser("tone", help="play a beep on one output")
     p.add_argument("output", choices=[o.value for o in Output])
@@ -220,7 +251,11 @@ def main(argv=None) -> int:
         config = config_module.load(args.config)
         if args.service:
             config = replace(config, service=replace(config.service, name=args.service))
+        if args.command == "demo":
+            return demo(config)
         if args.command == "run":
+            if args.app:
+                config = replace(config, app=replace(config.app, enabled=True))
             return run(config)
         if args.command == "file":
             return translate_file(config, args.wav)

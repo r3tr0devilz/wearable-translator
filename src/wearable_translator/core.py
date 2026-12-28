@@ -11,7 +11,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 
 from .config import Config, Person
@@ -62,6 +62,20 @@ def included_translation(heard: Heard, to: Route, earlier: tuple[Heard, ...]) ->
     return heard.translations.get(to.listener.language, "")
 
 
+@dataclass(frozen=True)
+class Line:
+    """A sentence as shown in the app. It is sent again each time it changes."""
+    id: int
+    speaker: str  # "wearer" or "others"
+    source: str
+    target: str
+    original: str
+    time: float
+    translation: str = ""
+    # translating -> ready -> speaking -> done, or: failed, late, muted
+    status: str = "translating"
+
+
 class MicGate:
     """Replaces mic audio with silence while the loudspeaker is talking.
 
@@ -101,7 +115,8 @@ class Session:
 
     def __init__(self, config: Config, synthesize: Synthesize, play: Play,
                  translate: Translate = included_translation,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic,
+                 show: Callable[[Line], None] = lambda line: None):
         self.gate = MicGate(config.behaviour.echo_tail_seconds, clock)
         self._config = config
         self._synthesize = synthesize
@@ -110,6 +125,8 @@ class Session:
         self._earlier: deque[Heard] = deque(maxlen=CONTEXT_SENTENCES)
         self._lock = threading.Lock()
         self._clock = clock
+        self._show = show
+        self._count = 0
         self._generation = 0
         self._queues: dict[Output, queue.Queue] = {o: queue.Queue() for o in Output}
         self._threads = [
@@ -125,8 +142,14 @@ class Session:
             log.debug("ignored a sentence in %s", heard.locale)
             return
         with self._lock:
-            job = (self._clock(), self._generation, heard, to, tuple(self._earlier))
+            self._count += 1
+            ready = included_translation(heard, to, ()).strip()
+            line = Line(self._count, "wearer" if to.output is Output.SPEAKER else "others",
+                        to.speaker.language, to.listener.language, heard.text.strip(),
+                        time.time(), ready, "ready" if ready else "translating")
+            job = (self._clock(), self._generation, heard, to, tuple(self._earlier), line)
             self._earlier.append(heard)
+        self._show(line)
         self._queues[to.output].put(job)
 
     def discard_pending(self) -> None:
@@ -144,31 +167,43 @@ class Session:
 
     def _work(self, q: queue.Queue) -> None:
         while (item := q.get()) is not None:
-            queued_at, generation, heard, to, earlier = item
+            queued_at, generation, heard, to, earlier, line = item
             if generation != self._generation:
+                self._show(replace(line, status="muted"))
                 continue
             if self._clock() - queued_at > self._config.behaviour.max_age_seconds:
                 log.warning("skipped a late translation for the %s", to.output.value)
+                self._show(replace(line, status="late"))
                 continue
             try:
-                self._speak(heard, to, earlier, generation)
+                line = self._translate_line(heard, to, earlier, line)
+                self._speak(line, to, generation)
             except Exception:
                 # One failed sentence must not silence the device for good.
+                self._show(replace(line, status="failed"))
                 log.exception("could not speak through the %s", to.output.value)
 
-    def _speak(self, heard: Heard, to: Route, earlier: tuple[Heard, ...],
-               generation: int) -> None:
+    def _translate_line(self, heard: Heard, to: Route, earlier: tuple[Heard, ...],
+                        line: Line) -> Line:
         text = self._translate(heard, to, earlier).strip()
-        if not text or generation != self._generation:  # muted while translating
+        if not text:
+            raise ValueError("the service returned no translation")
+        return replace(line, translation=text, status="ready")
+
+    def _speak(self, line: Line, to: Route, generation: int) -> None:
+        self._show(line)
+        pcm = b"" if generation != self._generation else self._synthesize(
+            line.translation, to.listener)
+        if generation != self._generation:  # muted while translating or synthesizing
+            self._show(replace(line, status="muted"))
             return
-        pcm = self._synthesize(text, to.listener)
-        if generation != self._generation:  # muted while synthesizing
-            return
+        self._show(replace(line, status="speaking"))
         if to.output is not Output.SPEAKER:
             self._play(pcm, to.output)
-            return
-        self.gate.close()
-        try:
-            self._play(pcm, to.output)
-        finally:
-            self.gate.open()
+        else:
+            self.gate.close()
+            try:
+                self._play(pcm, to.output)
+            finally:
+                self.gate.open()
+        self._show(replace(line, status="done"))

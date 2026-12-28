@@ -27,6 +27,18 @@ The board is a Raspberry Pi Zero 2 W. It handles sound, and the translation runs
 so it **needs internet**, for example a phone hotspot. [docs/design.md](docs/design.md) explains
 why, and what an offline version would take.
 
+## The app
+
+See the conversation live on your phone, with the translation in large text and the original
+underneath. There is nothing to install: the board serves it as a web page. Try it with a sample
+conversation, without any keys or hardware:
+
+```bash
+wearable-translator demo        # then open http://localhost:8080
+```
+
+[docs/app.md](docs/app.md) covers using it with the real device.
+
 ## Services
 
 Pick one with `name` under `[service]` in the config, or with `-s` on the command line.
@@ -87,7 +99,8 @@ Parts, wiring and Pi setup are in [docs/hardware.md](docs/hardware.md).
 
 | Command | Purpose |
 |---|---|
-| `run` | Start translating |
+| `run` | Start translating (`run --app` also turns the app on) |
+| `demo` | Try the app with a sample conversation |
 | `file clip.wav` | Translate a recording and print the result |
 | `compare clip.wav` | The same, with every service that has its keys set |
 | `devices` | List audio devices |
@@ -102,6 +115,7 @@ While the light is on, everything the mic picks up is sent to the service you ch
 Soniox), including people who are not part of the conversation. With `soniox+claude` or
 `soniox+openai`, the text also goes to Anthropic or OpenAI. Tell people, and mute when you are not using it. Recording
 and data protection rules (GDPR in both Lithuania and Slovakia) may apply. When muted, no audio
-leaves the device. This program does not save audio or text.
+leaves the device. This program does not save audio or text to disk. The app keeps
+the last 200 sentences in memory until you clear them or the program stops.
 
 Do not rely on it for medical, legal or emergency conversations.

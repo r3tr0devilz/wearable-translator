@@ -82,6 +82,7 @@ marked **USB**, and power goes in **PWR IN**.
    ```bash
    sudo install -m 600 /dev/null /etc/wearable-translator.env
    sudo nano /etc/wearable-translator.env     # one line per key, e.g. SONIOX_API_KEY=your-key
+                                               # and TRANSLATOR_APP_CODE=a-code-you-choose
    sudo cp deploy/wearable-translator.service /etc/systemd/system/
    sudo systemctl enable --now wearable-translator
    journalctl -u wearable-translator -f

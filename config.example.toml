@@ -36,3 +36,7 @@ max_age_seconds = 12.0           # skip translations that are older than this
 enabled = true                   # false on a laptop
 button_pin = 17
 led_pin = 27
+
+[app]
+enabled = true                   # show the conversation on a phone, see docs/app.md
+port = 8080

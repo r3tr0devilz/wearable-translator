@@ -60,6 +60,12 @@ class Board:
 
 
 @dataclass(frozen=True)
+class App:
+    enabled: bool = False
+    port: int = 8080
+
+
+@dataclass(frozen=True)
 class Config:
     service: Service = field(default_factory=Service)
     azure: Azure = field(default_factory=Azure)
@@ -68,6 +74,7 @@ class Config:
     audio: Audio = field(default_factory=Audio)
     behaviour: Behaviour = field(default_factory=Behaviour)
     board: Board = field(default_factory=Board)
+    app: App = field(default_factory=App)
 
     def __post_init__(self):
         if self.service.name not in SERVICES:
@@ -83,6 +90,7 @@ _SECTIONS = {
     "service": Service,
     "azure": Azure, "wearer": Person, "others": Person,
     "audio": Audio, "behaviour": Behaviour, "board": Board,
+    "app": App,
 }
 
 
