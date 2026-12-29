@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
     private AudioManager audio;
     private JSONObject pageInsets;
     private Intent afterPermission;
+    private static final int SCAN = 1;
     private boolean pairedWanted;
 
     private final AudioDeviceCallback devices = new AudioDeviceCallback() {
@@ -215,7 +216,10 @@ public final class MainActivity extends Activity {
             }
             case "lock" -> startService(TranslatorService.intent(this, TranslatorService.LOCK));
             case "buzz" -> web.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-            case "host" -> startWithMic(TranslatorService.intent(this, TranslatorService.HOST));
+            case "host" -> startWithMic(TranslatorService.intent(this, TranslatorService.HOST)
+                    .putExtra(TranslatorService.WIFI, message.optBoolean("wifi")));
+            case "scan" -> startActivityForResult(new Intent(this, ScanActivity.class), SCAN);
+            case "wifi" -> startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));
             case "join" -> startWithMic(TranslatorService.intent(this, TranslatorService.JOIN)
                     .putExtra("address", message.optString("address")));
             case "paired" -> {
@@ -280,7 +284,7 @@ public final class MainActivity extends Activity {
     private void startWithMic(Intent service) {
         List<String> missing = new ArrayList<>();
         if (!granted(Manifest.permission.RECORD_AUDIO)) missing.add(Manifest.permission.RECORD_AUDIO);
-        if (!TranslatorService.LISTEN.equals(service.getAction()) && !bluetoothAllowed()) {
+        if (needsBluetooth(service) && !bluetoothAllowed()) {
             missing.add(Manifest.permission.BLUETOOTH_CONNECT);
         }
         if (missing.isEmpty()) {
@@ -292,6 +296,20 @@ public final class MainActivity extends Activity {
         }
         afterPermission = service;
         requestPermissions(missing.toArray(new String[0]), 1);
+    }
+
+    private static boolean needsBluetooth(Intent service) {
+        return !TranslatorService.LISTEN.equals(service.getAction())
+                && !service.getBooleanExtra(TranslatorService.WIFI, false);
+    }
+
+    /** The room's QR code was scanned. */
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != SCAN || result != RESULT_OK || data == null) return;
+        Hub.send(Hub.event("scanned"));
+        startWithMic(TranslatorService.intent(this, TranslatorService.JOIN)
+                .putExtra(TranslatorService.WIFI, true).putExtra("address", data.getStringExtra(ScanActivity.LINK)));
     }
 
     private boolean granted(String permission) {
@@ -310,7 +328,7 @@ public final class MainActivity extends Activity {
         if (results.length == 0 || next == null) return;  // interrupted
         if (!granted(Manifest.permission.RECORD_AUDIO)) {
             Hub.state(Hub.state, "Allow the microphone in Android's app settings to translate speech");
-        } else if (TranslatorService.LISTEN.equals(next.getAction()) || bluetoothAllowed()) {
+        } else if (!needsBluetooth(next) || bluetoothAllowed()) {
             startForegroundService(next);
         }
     }

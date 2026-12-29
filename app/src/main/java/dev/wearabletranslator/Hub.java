@@ -27,6 +27,10 @@ final class Hub {
     static Phones phones = Phones.OFF;
     private static List<String> people = List.of();
     private static String phonesProblem = "";
+    /** Connected over Wi-Fi with a QR code, not over Bluetooth. */
+    static boolean wifi;
+    /** What the QR code says while this phone runs a room. Empty without a network. */
+    static String invite = "";
     private static int nextId = 1;
     static State state = State.OFF;
     static String notice = "";
@@ -82,8 +86,9 @@ final class Hub {
     }
 
     static JSONObject phonesEvent() {
-        return put(put(put(event("phones"), "state", phones.name().toLowerCase(java.util.Locale.ROOT)),
+        JSONObject event = put(put(put(event("phones"), "state", phones.name().toLowerCase(java.util.Locale.ROOT)),
                 "people", new JSONArray(people)), "problem", phonesProblem);
+        return put(put(event, "wifi", wifi), "code", new JSONArray(invite.isEmpty() ? List.of() : Qr.rows(invite)));
     }
 
     static void state(State now, String message) {

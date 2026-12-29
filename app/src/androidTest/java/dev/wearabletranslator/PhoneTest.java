@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.rule.GrantPermissionRule;
 import java.io.ByteArrayInputStream;
+import java.util.List;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import org.json.JSONObject;
@@ -111,7 +112,8 @@ public class PhoneTest {
         new Store(context).saveKey("soniox", "not a real key");
         page("document.getElementById('tab-phones').click()");
         try {
-            waitForPage("document.getElementById('phones').innerText", "A phone and earphones");
+            waitForPage("document.getElementById('phones').innerText", "Use Bluetooth instead");
+            page("document.getElementById('blue').click()");
             page("Android.send('host', '{}')");
             waitForPage("/Waiting for the other phones|Turn on Bluetooth/.test(document.getElementById('phones').innerText)", "true");
             page("Android.send('stop', '{}')");
@@ -120,6 +122,58 @@ public class PhoneTest {
             page("document.getElementById('tab-talk').click()");
         }
         waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
+    }
+
+    /** Another phone joins this one's room with the text of its QR code. */
+    @Test public void aRoomIsJoinedWithItsCode() throws Exception {
+        waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
+        new Store(context).saveKey("soniox", "not a real key");
+        page("Android.send('ready', '{}')");
+        page("document.getElementById('tab-phones').click()");
+        try {
+            waitForPage("document.getElementById('phones').innerText", "Start a room");
+            page("document.getElementById('room').click()");
+            waitForPage("!!document.querySelector('.qr svg')", "true");
+            BlockingQueue<String> heard = new LinkedBlockingQueue<>();
+            Room guest = Room.join("Ona", Wifi.join(Wifi.Invite.parse(Hub.invite),
+                    List.of(javax.net.SocketFactory.getDefault())), new Room.Events() {
+                public void onWelcome(String a, String b) { heard.add("welcome " + a + " " + b); }
+                public void onPeople(List<String> names) { }
+                public void onSaid(String from, Heard what) { }
+                public void onLive(String from, Heard what) { }
+                public void onKeysWanted(Room.Peer who) { }
+                public void onKeys(String listen, String speak, int seconds) { }
+                public void onKeysRefused(String why) { heard.add("refused"); }
+                public void onLost() { heard.add("lost"); }
+            });
+            assertEquals("welcome sk lt", heard.poll(10, TimeUnit.SECONDS));
+            waitForPage("document.getElementById('phones').innerText", "Ona");
+            guest.say(new Heard("lt", "Labas", "Ahoj"));
+            page("document.getElementById('tab-chat').click()");
+            waitForPage("document.getElementById('log').innerText", "Labas");
+            page("document.getElementById('tab-phones').click()");
+            guest.askForKeys();  // it tries to share the key, which Soniox refuses
+            assertEquals("refused", heard.poll(30, TimeUnit.SECONDS));
+            page("Android.send('stop', '{}')");
+            assertEquals("lost", heard.poll(10, TimeUnit.SECONDS));
+            guest.close();
+            waitForPage("document.getElementById('phones').innerText", "Start a room");
+        } finally {
+            page("Android.send('clear', '{}')");
+            page("document.getElementById('tab-talk').click()");
+        }
+        waitForPage("document.querySelector('#you .status').innerText", "Hold to talk");
+    }
+
+    /** With or without a camera in the emulator, scanning has to open and close properly. */
+    @Test public void theScannerOpens() throws Exception {
+        device.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.CAMERA);
+        Activity scanner = device.startActivitySync(new android.content.Intent(context, ScanActivity.class)
+                .setFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        Thread.sleep(3000);
+        assertFalse(scanner.isFinishing());
+        scanner.finish();
+        device.waitForIdleSync();
     }
 
     @Test public void keysAreEncrypted() throws Exception {

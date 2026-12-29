@@ -9,19 +9,28 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import java.io.Closeable;
+import java.net.ServerSocket;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import javax.net.SocketFactory;
 import okhttp3.Response;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -40,6 +49,9 @@ public final class TranslatorService extends Service {
     static final String CHANGED = "changed";
     static final String HOST = "host";
     static final String JOIN = "join";
+    /** Extra for HOST and JOIN: over Wi-Fi with a QR code instead of Bluetooth. */
+    static final String WIFI = "wifi";
+    private static final int LOOK_AGAIN_MS = 3000;
     private static final int LEND_SECONDS = 3600;
     private static final int REJOIN_TRIES = 10;
     private static final String CHANNEL = "listening";
@@ -281,7 +293,7 @@ public final class TranslatorService extends Service {
 
         @Override public void onKeysWanted(Room.Peer guest) {
             Store store = new Store(TranslatorService.this);
-            if (!store.lendKey()) {
+            if (!Hub.wifi && !store.lendKey()) {  // showing someone the QR code already invites them
                 guest.refuseKeys("Add your own Soniox key, or ask the other phone to share its account");
                 return;
             }
@@ -372,9 +384,10 @@ public final class TranslatorService extends Service {
                 mute("");
             }
             case CHANGED -> changed();
-            case HOST -> host();
+            case HOST -> host(intent.getBooleanExtra(WIFI, false));
             case JOIN -> {
                 leave();
+                Hub.wifi = intent.getBooleanExtra(WIFI, false);
                 if (foreground()) {
                     triesLeft = 0;
                     Hub.state(Hub.State.MUTED, "");
@@ -456,7 +469,10 @@ public final class TranslatorService extends Service {
     /** Your name from Settings, or else the phone's name. */
     private String myName() {
         String name = new Store(this).name();
-        return name.isEmpty() ? new Bluetooth(this).name() : name;
+        if (!name.isEmpty()) return name;
+        if (!Hub.wifi) return new Bluetooth(this).name();
+        name = Settings.Global.getString(getContentResolver(), Settings.Global.DEVICE_NAME);
+        return name == null || name.isBlank() ? Build.MODEL : name;
     }
 
     private void newSession() {
@@ -469,26 +485,36 @@ public final class TranslatorService extends Service {
 
     // Several phones
 
-    private void host() {
+    private void host(boolean wifi) {
         leave();
+        Hub.wifi = wifi;
         if (!foreground()) return;
         Config config = new Store(this).config();
         String problem = config.problem();
         try {
             if (problem != null) throw new java.io.IOException(problem);
-            Bluetooth bluetooth = new Bluetooth(this);
             Phones events = new Phones(null);
             Room hosted = Room.host(myName(), config.me(), config.others(), events);
-            door = bluetooth.host(phone -> {
+            Consumer<Room.Link> letIn = phone -> {
                 try {
                     hosted.add(phone);
                 } catch (java.io.IOException e) {
                     // it left again
                 }
-            }, () -> events.run(() -> {
+            };
+            Runnable ended = () -> events.run(() -> {
                 stop();
-                Hub.phones(Hub.Phones.OFF, List.of(), "Bluetooth was turned off");
-            }));
+                Hub.phones(Hub.Phones.OFF, List.of(), wifi ? "The room was closed" : "Bluetooth was turned off");
+            });
+            if (wifi) {
+                ServerSocket opened = Wifi.open();
+                byte[] secret = Wifi.Invite.newSecret();
+                door = opened;
+                Wifi.host(opened, secret, letIn, ended);
+                invite(events, opened.getLocalPort(), secret);
+            } else {
+                door = new Bluetooth(this).host(letIn, ended);
+            }
             phones = events;
             room = hosted;
         } catch (java.io.IOException | RuntimeException e) {
@@ -503,15 +529,58 @@ public final class TranslatorService extends Service {
         showNotification();
     }
 
+    /** Keeps the QR code right when the phone changes its Wi-Fi or turns on its hotspot. */
+    private void invite(Phones events, int port, byte[] secret) {
+        List<String> addresses = Wifi.addresses(mobileConnections());
+        String invite = addresses.isEmpty() ? "" : new Wifi.Invite(addresses, port, secret).link();
+        if (!invite.equals(Hub.invite)) {
+            Hub.invite = invite;
+            if (Hub.phones == Hub.Phones.HOSTING) Hub.send(Hub.phonesEvent());
+        }
+        Hub.MAIN.postDelayed(() -> events.run(() -> invite(events, port, secret)), LOOK_AGAIN_MS);
+    }
+
+    /** Other phones cannot reach this one over its mobile network. */
+    private Set<String> mobileConnections() {
+        ConnectivityManager networks = getSystemService(ConnectivityManager.class);
+        Set<String> names = new HashSet<>();
+        for (Network n : networks.getAllNetworks()) {
+            NetworkCapabilities kind = networks.getNetworkCapabilities(n);
+            LinkProperties link = networks.getLinkProperties(n);
+            if (kind != null && link != null && link.getInterfaceName() != null
+                    && kind.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) names.add(link.getInterfaceName());
+        }
+        return names;
+    }
+
+    /** Android may prefer mobile data when a hotspot has no internet, so this also tries Wi-Fi itself. */
+    private List<SocketFactory> waysOut() {
+        ConnectivityManager networks = getSystemService(ConnectivityManager.class);
+        List<SocketFactory> ways = new ArrayList<>();
+        for (Network n : networks.getAllNetworks()) {
+            NetworkCapabilities kind = networks.getNetworkCapabilities(n);
+            if (kind != null && kind.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    && !kind.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) ways.add(n.getSocketFactory());
+        }
+        ways.add(SocketFactory.getDefault());
+        return ways;
+    }
+
+    private Room.Link connect(String address) throws java.io.IOException {
+        if (!Hub.wifi) return new Bluetooth(this).join(address);
+        Wifi.Invite invite = Wifi.Invite.parse(address);
+        if (invite == null) throw new java.io.IOException("That is not a room code");
+        return Wifi.join(invite, waysOut());
+    }
+
     private void join(String address) {
         Phones events = new Phones(address);
         phones = events;
         awake.acquire();
         Hub.phones(Hub.Phones.JOINING, List.of(), "");
-        Bluetooth bluetooth = new Bluetooth(this);
         background.execute(() -> {
             try {
-                Room.Link link = bluetooth.join(address);
+                Room.Link link = connect(address);
                 Hub.MAIN.post(() -> {
                     try {
                         if (events.closed) link.close();
@@ -558,6 +627,7 @@ public final class TranslatorService extends Service {
         waitingForKeys = false;
         listenAfterJoining = false;
         rejoining = false;
+        Hub.invite = "";
         Hub.phones(Hub.Phones.OFF, List.of(), "");
     }
 

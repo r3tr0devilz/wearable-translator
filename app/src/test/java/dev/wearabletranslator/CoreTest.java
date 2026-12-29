@@ -305,6 +305,66 @@ public class CoreTest {
         };
     }
 
+    @Test public void aRoomIsJoinedWithItsCode() throws Exception {
+        byte[] secret = Wifi.Invite.newSecret();
+        BlockingQueue<Room.Link> phones = new LinkedBlockingQueue<>();
+        try (java.net.ServerSocket door = Wifi.open()) {
+            Wifi.host(door, secret, phones::add, () -> { });
+            String text = new Wifi.Invite(List.of("127.0.0.2", "127.0.0.1"), door.getLocalPort(), secret).link();
+
+            // Through a picture, as the camera sees it: turned, with a border, a few dots per pixel.
+            List<String> rows = Qr.rows(text);
+            int dot = 5, size = (rows.size() + 8) * dot;
+            byte[] picture = new byte[size * size * 3 / 2];
+            java.util.Arrays.fill(picture, (byte) 220);
+            for (int y = 0; y < rows.size() * dot; y++) for (int x = 0; x < rows.size() * dot; x++) {
+                if (rows.get(y / dot).charAt(x / dot) == '1') picture[(x + 4 * dot) * size + size - 1 - y - 4 * dot] = 30;
+            }
+            assertEquals(text, Qr.read(picture, size, size));
+            assertNull(Qr.read(new byte[size * size * 3 / 2], size, size));
+            Wifi.Invite invite = Wifi.Invite.parse(text);
+
+            List<javax.net.SocketFactory> ways = List.of(javax.net.SocketFactory.getDefault());
+            Phone host = new Phone("sk", "lt"), guest = new Phone("lt", "sk");
+            host.room = Room.host("Host", "sk", "lt", host);
+            guest.room = Room.join("Guest", Wifi.join(invite, ways), guest);
+            host.room.add(phones.poll(5, TimeUnit.SECONDS));
+            guest.expect("welcome sk lt");
+            host.expect("people [Guest]");
+            guest.room.askForKeys();
+            guest.expect("keys LS60");
+            String story = "ž".repeat(3900);  // longer than one encrypted piece with its translation
+            guest.conversation.handle(new Heard("lt", story, story));
+            host.expect("ears sk " + story + " true");
+            host.room.live(new Heard("sk", "Ahoj", ""));
+            guest.expect("live Host Ahoj");
+
+            // Someone without the secret, or who only talks nonsense, never gets into the room.
+            Wifi.Invite wrong = new Wifi.Invite(List.of("127.0.0.1"), door.getLocalPort(), Wifi.Invite.newSecret());
+            assertThrows(IOException.class, () -> Wifi.join(wrong, ways));
+            try (java.net.Socket nonsense = new java.net.Socket("127.0.0.1", door.getLocalPort())) {
+                nonsense.getOutputStream().write("GET / HTTP/1.1 and a lot more text after it\n".getBytes());
+                nonsense.setSoTimeout(5000);
+                while (nonsense.getInputStream().read() >= 0) { }
+            } catch (java.net.SocketException e) {
+                // closed with unread bytes
+            }
+            assertNull(phones.poll(200, TimeUnit.MILLISECONDS));
+            host.room.close();
+            guest.expect("lost");
+            guest.room.close();
+        }
+    }
+
+    @Test public void otherCodesAreIgnored() {
+        String good = new Wifi.Invite(List.of("192.168.1.20"), 5000, new byte[16]).link();
+        assertEquals(List.of("192.168.1.20"), Wifi.Invite.parse(good).addresses());
+        for (String bad : new String[] {null, "", "https://example.com", good + ",8.8.8.8", good + ",example.com", good + ",",
+                good.replace("5000", "70000"), good.replace("5000", "x"), good.replace("AAAA/", "/"), good + "/"}) {
+            assertNull(bad, Wifi.Invite.parse(bad));
+        }
+    }
+
     @Test public void phonesShareSentencesAndKeys() throws Exception {
         try (java.net.ServerSocket door = new java.net.ServerSocket(0)) {
             Phone host = new Phone("sk", "lt"), one = new Phone("lt", "sk"), two = new Phone("sk", "lt");

@@ -195,6 +195,8 @@ dialog::backdrop{background:#0009}
 @media(max-height:620px){:root{--navh:60px}.say p{font-size:calc(var(--fit,44px)*.7*var(--size))}#you footer{font-size:14px;min-height:34px}nav i{height:28px}nav button{gap:2px}#mic{width:88px;height:88px}#you{padding-top:52px}#them{padding-bottom:54px}.flip #them{padding-top:54px}}
 @media(max-height:460px){#lock{height:112px;padding-top:7px}:root{--navh:50px}nav button{flex-direction:row}nav i{width:48px}#mic{width:68px;height:68px}#mic svg{width:30px;height:30px}#them{padding-block:calc(4px + var(--top)) 40px}#you{padding-block:38px 2px}.flip #them{padding-block:40px calc(4px + var(--top))}.say .name{font-size:36px}#you footer{min-height:22px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.qr{background:#fff;border-radius:28px;padding:6px;max-width:340px;margin:0 auto}
+.qr svg{display:block;width:100%;height:auto;fill:#17151c;stroke:none}
 </style>
 </head>
 <body data-tab="talk">
@@ -275,6 +277,8 @@ const ICON = {
   share: icon('<circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="m9 11 6-4M9 13l6 4"/>'),
   play: icon('<path d="M7 5v14l12-7z"/>'), stop: icon('<rect x="6" y="6" width="12" height="12" rx="2"/>'),
   plus: icon('<path d="M12 5v14M5 12h14"/>'), wait: icon('<circle cx="12" cy="12" r="2"/><path d="M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>'),
+  qr: icon('<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v2M14 20h2M19 19h1v1"/>'),
+  scan: icon('<path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3M4 12h16"/>'),
   name: icon('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
 };
 const TABS = {talk: 'Talk', chat: 'Chat', phones: 'Phones', settings: 'Settings'};
@@ -290,6 +294,7 @@ let keyNotes = {};
 let hold = null;   // while a finger is on the microphone button: where it started, and when
 // Other phones. `linkedAt` is how many sentences there were before they connected.
 let link = {state: 'off', people: [], problem: ''}, paired = null, linkedAt = 0;
+let scanned = false, blue = false;   // just scanned a room's code; Bluetooth options are open
 const joined = () => link.state === 'joined' || (link.state === 'hosting' && link.people.length > 0);
 const waiting = () => link.state !== 'off' && !joined();
 /** Changes a setting here and, in the app, for good. */
@@ -569,10 +574,10 @@ function button(id, className, text, run, picture) {
   if (picture) b.innerHTML = ICON[picture];
   b.append(text); return b;
 }
-const lendRow = () => row('lend-' + tab, '', 'share', 'Share my Soniox account', 'Connected phones without a key can use yours. You pay for their use.', {toggle: 'lendKey'});
+const lendRow = () => row('lend-' + tab, '', 'share', 'Share my Soniox account', 'Phones connected over Bluetooth without a key can use yours. You pay for their use.', {toggle: 'lendKey'});
 
 // Rebuilding a page would interrupt a switch or lose the focus, so it only happens when something changed.
-const painted = {}, signature = () => JSON.stringify([set, link, paired, size, state === 'off', playing]);
+const painted = {}, signature = () => JSON.stringify([set, link, paired, size, state === 'off', playing, blue]);
 function paintPage() {
   const box = tab === 'phones' ? $('connect') : tab === 'settings' ? $('options') : null;
   if (!box || painted[tab] === signature()) return;
@@ -583,6 +588,25 @@ function paintPage() {
   box.replaceChildren(...parts);
   if (focus && $(focus)) $(focus).focus({preventScroll: true});
 }
+
+/** The room's QR code, or what to do when this phone has no local network. */
+function invitation() {
+  if (!link.code || !link.code.length) {
+    const w = element('div', 'warn'); w.setAttribute('role', 'alert');
+    w.append(element('strong', '', 'Connect to Wi-Fi or turn on your hotspot'), element('span', '', 'The other phones need the same network as this one. The code appears here by itself.'), button('network', 'solid', 'Open network settings', () => tell('wifi')));
+    return w;
+  }
+  const n = link.code.length, box = element('div', 'qr');
+  const dots = link.code.map((r, y) => [...r].map((dot, x) => dot === '1' ? `M${x} ${y}h1v1h-1z` : '').join('')).join('');
+  box.innerHTML = `<svg viewBox="-4 -4 ${n + 8} ${n + 8}" role="img" aria-label="QR code to join this room" shape-rendering="crispEdges"><path d="${dots}"/></svg>`;
+  return box;
+}
+const roomSteps = () => {
+  const steps = element('div', 'steps');
+  for (const t of ['Use the same Wi-Fi as this phone, or its hotspot', 'Open this app and tap Phones, then Scan a code', 'No app yet? The phone\'s own camera opens the download page']) { const p = element('p'); p.append(element('span', '', t)); steps.append(p); }
+  return steps;
+};
+const costNote = () => element('p', 'text', 'Phones without a Soniox key use yours while they are in the room, and you pay for it. Only show the code to people you want to let in. It stops working when you close the room.');
 
 function phonesPage(add) {
   const say = (title, text) => { $('phones-title').textContent = title; $('phones-text').textContent = text; };
@@ -596,11 +620,17 @@ function phonesPage(add) {
     const s = element('div', 'stack'); s.style.marginTop = '16px';
     s.append(button('to-talk', 'solid wide', 'Go to the conversation', () => go('talk')), button('leave', 'quiet wide', 'Disconnect', () => { stopSample(); tell('stop'); link = {state: 'off', people: [], problem: ''}; paint(); }));
     add(s);
-    if (APP && link.state === 'hosting') add(card(lendRow()));
+    if (APP && link.state === 'hosting') { if (link.wifi) add(heading('Add another phone'), invitation(), card(roomSteps(), costNote())); else add(card(lendRow())); }
     return;
   }
   if (waiting()) {
     const hosting = link.state === 'hosting';
+    if (link.wifi) {
+      say(hosting ? 'Scan to join' : 'Joining the room', hosting ? 'Nobody has joined yet.' : 'Both phones need the same Wi-Fi or hotspot.');
+      if (hosting) add(invitation(), heading('On each other phone'), card(roomSteps(), costNote()));
+      const s = element('div', 'stack'); s.style.margin = '16px 0'; s.append(button('cancel', 'quiet wide', hosting ? 'Close the room' : 'Cancel', () => tell('stop'))); add(s);
+      return;
+    }
     say(hosting ? 'Waiting for the other phones' : 'Connecting', hosting ? 'Keep this phone close to them.' : 'Keep both phones close together.');
     if (hosting) {
       const steps = element('div', 'steps');
@@ -621,21 +651,25 @@ function phonesPage(add) {
     return;
   }
   if (link.problem) warn('Not connected', link.problem, link.problem.includes('Settings') && 'Open Translator', openTranslator);
+  add(heading('Start or join a room'), card(
+    row('room', '', 'qr', 'Start a room', 'Shows a code. The others use your Soniox key', {run: () => set.keys.soniox ? tell('host', {wifi: true}) : (keyNotes.soniox = 'The phone that starts the room needs this key. The others do not.', openTranslator())}),
+    row('scan', 'y', 'scan', 'Scan a code', 'Joins a room. You need no key', {run: () => tell('scan')})));
+  add(heading('Before you connect'), card(
+    row('my-name', 'y', 'name', 'Your name', 'Shown above what you say', {value: set.name || 'Add', todo: !set.name, run: () => { go('settings'); $('settings').scrollTop = 0; $('name').focus(); }})));
+  if (!blue) return add(heading('Other ways'), card(row('blue', 'k', 'phones', 'Use Bluetooth instead', 'Without Wi-Fi. Phones have to be paired first', {run: () => { blue = true; tell('paired'); paint(); }})));
   if (paired && !paired.allowed) return warn('Allow Bluetooth', 'Android calls this permission "Nearby devices". It is only used to connect phones.', 'Allow', () => tell('paired', {ask: true}));
   if (paired && !paired.on) return warn('Bluetooth is off', 'Turn it on to connect phones.', 'Turn on Bluetooth', () => tell('bluetooth'));
-  add(heading('Start on one phone'), card(row('host', '', 'wait', 'Wait for the others', 'The other phones then connect to this one', {run: () => tell('host')})));
+  add(heading('Bluetooth: start on one phone'), card(row('host', '', 'wait', 'Wait for the others', 'The other phones then connect to this one', {run: () => tell('host')})));
   const phones = paired ? paired.phones : [];
   add(heading(phones.length ? 'Or join the phone that is waiting' : 'Or join a phone'), card(...phones.map((p, i) => row('join-' + i, 'y', 'phones', p.name, '', {run: () => tell('join', {address: p.address})})),
-    row('pair', 'k', 'plus', 'Pair a new phone', 'Needed once for each phone, in Android\'s Bluetooth settings', {run: () => tell('bluetooth')})));
-  add(heading('Before you connect'), card(
-    row('my-name', 'y', 'name', 'Your name', 'Shown above what you say', {value: set.name || 'Add', todo: !set.name, run: () => { go('settings'); $('settings').scrollTop = 0; $('name').focus(); }}), lendRow()));
+    row('pair', 'k', 'plus', 'Pair a new phone', 'Needed once for each phone, in Android\'s Bluetooth settings', {run: () => tell('bluetooth')})), card(lendRow()));
 }
 
 function settingsPage(add) {
   const needed = ['soniox', ...set.service.split('+').slice(1)], missing = needed.filter(k => !set.keys[k]);
   if (APP && missing.length) {
     const w = element('div', 'warn'), names = missing.map(k => KEYS[k][0]).join(' and ');
-    w.append(element('strong', '', `Add your ${names} key`), element('span', '', 'The app needs it to ' + (missing[0] === 'soniox' ? 'listen, translate and speak.' : 'translate with ' + names + '.')), button('add-key', 'solid', 'Add key', openTranslator)); add(w);
+    w.append(element('strong', '', `Add your ${names} key`), element('span', '', 'The app needs it to ' + (missing[0] === 'soniox' ? 'listen, translate and speak. Joining someone else\'s room works without one.' : 'translate with ' + names + '.')), button('add-key', 'solid', 'Add key', openTranslator)); add(w);
   }
   add(heading('Languages and voices'), card(
     row('set-me', '', 'language', 'Your language', '', {value: own(set.me), run: () => chooseLanguage('me')}),
@@ -728,15 +762,18 @@ $('flip').onclick = () => { flipped = !flipped; memory('flip', flipped ? 1 : 0);
 function onPhones(next) {
   const was = joined(), before = link.state;
   link = next;
-  if (!was && joined()) { if (before !== 'off') linkedAt = lines.size; if (tab === 'phones') go('talk'); }
+  if (!was && joined()) { if (before !== 'off') linkedAt = lines.size; if (tab === 'phones' && !(next.code || []).length) go('talk'); }
   else if (was && !joined() && (next.state !== 'off' || next.problem) && tab !== 'settings') go('phones');
   if (tab === 'phones' && next.state === 'off') tell('paired');
+  if (next.problem) scanned = false;
+  if (next.state === 'joined' && scanned) { scanned = false; paint(); chooseLanguage('me'); }
 }
 window.receive = m => {
   if (m.type === 'hello' || m.type === 'settings') { const {type, lines: l, live: v, earphones: e, ...rest} = m; set = {...set, ...rest}; if (type === 'hello') { earphones = e; live = v; lines = new Map(l.map(x => [x.id, x])); } }
   else if (m.type === 'state') { if (playing && m.state !== 'off' && m.state !== 'muted') stopSample(); state = m.state; if (m.notice || !notice.startsWith('The mic stays on') && !notice.startsWith('Hold the button')) notice = m.notice; if (hold && m.notice && (state === 'off' || state === 'muted')) { hold = null; handled = true; $('mic').style.removeProperty('--drag'); } if (state !== 'listening') level = 0; }
   else if (m.type === 'phones') onPhones(m);
   else if (m.type === 'paired') paired = m;
+  else if (m.type === 'scanned') scanned = true;
   else if (m.type === 'pair') { set.me = m.me; set.others = m.others; }
   else if (m.type === 'earphones') earphones = m.on;
   else if (m.type === 'insets') {   // the parts of the screen under the status and navigation bars

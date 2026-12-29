@@ -20,10 +20,10 @@ import org.json.JSONObject;
 /**
  * Phones in one conversation. One phone hosts and passes sentences on between the others. Each
  * phone sends what its own person said, already translated, as one line of JSON. Works over any
- * connection, so it can be tested without Bluetooth.
+ * connection: Wi-Fi, Bluetooth, or a plain socket in tests.
  */
 final class Room implements Closeable {
-    static final int MAX_GUESTS = 4;
+    static final int MAX_GUESTS = 8;
     private static final int MAX_MESSAGE_BYTES = 32_768;
 
     /** An open connection to one other phone. */
